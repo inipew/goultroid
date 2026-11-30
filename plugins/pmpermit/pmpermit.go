@@ -214,7 +214,7 @@ func (p *Plugin) handleDisapprove(ctx *core.Context) error {
 	if err := p.svc.Disapprove(ctx.Ctx, target); err != nil {
 		return ctx.Fail(err, "Failed to revoke approval.")
 	}
-	return ctx.EditOrReplyWithDelay(fmt.Sprintf("⚠️ <b>Revoked approval</b> for %s.", ctx.DisplayUser(peer, target)), 4*time.Second)
+	return ctx.EditOrReplyWithDelay(fmt.Sprintf("⚠️ <b>Revoked approval</b> for %s. Status is now <b>pending</b> (use <code>.unblockpm</code> to unblock on Telegram).", ctx.DisplayUser(peer, target)), 4*time.Second)
 }
 
 func (p *Plugin) handleBlock(ctx *core.Context) error {

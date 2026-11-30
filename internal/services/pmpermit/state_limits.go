@@ -65,6 +65,14 @@ func (c *boundedApprovalCache) Len() int {
 }
 
 func (s *Service) warnInCooldown(userID int64) bool {
+	if s.isWarnInCooldown(userID) {
+		return true
+	}
+	s.recordWarnCooldown(userID)
+	return false
+}
+
+func (s *Service) isWarnInCooldown(userID int64) bool {
 	cooldown := s.WarnCooldown()
 	if cooldown <= 0 {
 		return false
@@ -73,11 +81,7 @@ func (s *Service) warnInCooldown(userID int64) bool {
 	s.warnTimeMu.Lock()
 	defer s.warnTimeMu.Unlock()
 	if last, tracked := s.lastWarnTime[userID]; tracked {
-		if now.Sub(last) < cooldown {
-			return true
-		}
-		s.lastWarnTime[userID] = now
-		return false
+		return now.Sub(last) < cooldown
 	}
 	if len(s.lastWarnTime) >= maxPMPermitCooldownUsers {
 		for id, last := range s.lastWarnTime {
@@ -90,6 +94,35 @@ func (s *Service) warnInCooldown(userID int64) bool {
 			return true
 		}
 	}
-	s.lastWarnTime[userID] = now
 	return false
+}
+
+func (s *Service) recordWarnCooldown(userID int64) {
+	cooldown := s.WarnCooldown()
+	if cooldown <= 0 || userID == 0 {
+		return
+	}
+	now := time.Now()
+	s.warnTimeMu.Lock()
+	defer s.warnTimeMu.Unlock()
+	if _, tracked := s.lastWarnTime[userID]; !tracked && len(s.lastWarnTime) >= maxPMPermitCooldownUsers {
+		for id, last := range s.lastWarnTime {
+			if now.Sub(last) >= cooldown {
+				delete(s.lastWarnTime, id)
+			}
+		}
+		if len(s.lastWarnTime) >= maxPMPermitCooldownUsers {
+			return
+		}
+	}
+	s.lastWarnTime[userID] = now
+}
+
+func (s *Service) clearWarnCooldown(userID int64) {
+	if userID == 0 {
+		return
+	}
+	s.warnTimeMu.Lock()
+	delete(s.lastWarnTime, userID)
+	s.warnTimeMu.Unlock()
 }

@@ -641,15 +641,14 @@ func TestPMPermit_HandleIncomingPM_ThresholdBlockPropagatesWarnCount(t *testing.
 	if handled, err := svc.HandleIncomingPM(ctx, peer, 5551); err != nil || !handled {
 		t.Fatalf("first HandleIncomingPM: handled=%v err=%v", handled, err)
 	}
-	if handled, err := svc.HandleIncomingPM(ctx, peer, 5551); err != nil || !handled {
-		t.Fatalf("second HandleIncomingPM: handled=%v err=%v", handled, err)
-	}
-
 	var e1, e2 *core.PMPermitEvent
 	select {
 	case e1 = <-events:
 	case <-time.After(2 * time.Second):
 		t.Fatal("timed out waiting for first PMPermitEvent")
+	}
+	if handled, err := svc.HandleIncomingPM(ctx, peer, 5551); err != nil || !handled {
+		t.Fatalf("second HandleIncomingPM: handled=%v err=%v", handled, err)
 	}
 	select {
 	case e2 = <-events:

@@ -618,10 +618,18 @@ func (s *Service) Disapprove(ctx context.Context, userID int64) error {
 	if s.repo == nil {
 		return fmt.Errorf("pm permit database is unavailable")
 	}
+	rec, err := s.repo.GetPMRecord(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if rec != nil && rec.Status == StatusBlocked {
+		return fmt.Errorf("user %d is blocked; use unblock instead of disapprove", userID)
+	}
 	if err := s.repo.SetPMStatus(ctx, userID, StatusPending, "approval revoked", nil); err != nil {
 		return err
 	}
 	s.approvedCache.Delete(userID)
+	s.clearWarnCooldown(userID)
 	if err := s.clearWarnIDs(ctx, userID); err != nil {
 		s.logger.Warn("failed to clear PM warning IDs", logging.Int64("user_id", userID), logging.Error(err))
 	}
@@ -652,6 +660,7 @@ func (s *Service) Unblock(ctx context.Context, peer tg.InputPeerClass, userID in
 		return fmt.Errorf("persist PM unblock: %w", err)
 	}
 	s.approvedCache.Delete(userID)
+	s.clearWarnCooldown(userID)
 	if err := s.clearWarnIDs(ctx, userID); err != nil {
 		s.logger.Warn("failed to clear PM warning IDs", logging.Int64("user_id", userID), logging.Error(err))
 	}
@@ -700,22 +709,49 @@ func (s *Service) blockWithPeerAndWarnLocked(ctx context.Context, peer tg.InputP
 	return nil
 }
 
+// IngressOutcome classifies the authorization and delivery outcome of HandleIncomingPMOutcome.
+type IngressOutcome string
+
+const (
+	OutcomeDisabled                IngressOutcome = "disabled"
+	OutcomeExempt                  IngressOutcome = "exempt"
+	OutcomeAllowed                 IngressOutcome = "allowed"
+	OutcomeWarningDelivered        IngressOutcome = "warning_delivered"
+	OutcomeWarningThresholdBlocked IngressOutcome = "warning_threshold_blocked"
+	OutcomeWarningDeliveryFailed   IngressOutcome = "warning_delivery_failed"
+	OutcomeCooldownSuppressed      IngressOutcome = "cooldown_suppressed"
+	OutcomePeerUnavailable         IngressOutcome = "peer_unavailable"
+	OutcomeBlockedIntercepted      IngressOutcome = "blocked_intercepted"
+	OutcomeStateFailure            IngressOutcome = "state_failure"
+)
+
+// IngressResult separates message interception (Handled) from delivery/authorization outcome.
+type IngressResult struct {
+	Handled bool
+	Outcome IngressOutcome
+}
+
 func (s *Service) HandleIncomingPM(ctx context.Context, peer tg.InputPeerClass, senderID int64, actorOpts ...PMActor) (bool, error) {
+	res, err := s.HandleIncomingPMOutcome(ctx, peer, senderID, actorOpts...)
+	return res.Handled, err
+}
+
+func (s *Service) HandleIncomingPMOutcome(ctx context.Context, peer tg.InputPeerClass, senderID int64, actorOpts ...PMActor) (IngressResult, error) {
 	if !s.IsEnabled() {
-		return false, nil
+		return IngressResult{Handled: false, Outcome: OutcomeDisabled}, nil
 	}
 
 	// 1. Actor-level bypass: bots, verified users, self
 	if len(actorOpts) > 0 {
 		actor := actorOpts[0]
 		if actor.IsBot || actor.IsSelf || actor.Verified {
-			return false, nil
+			return IngressResult{Handled: false, Outcome: OutcomeExempt}, nil
 		}
 	}
 
 	// 2. Privilege bypass: owner & sudo
 	if senderID == s.ownerID || s.IsSudoID(senderID) {
-		return false, nil
+		return IngressResult{Handled: false, Outcome: OutcomeExempt}, nil
 	}
 
 	// Serialize decisions and status transitions for this user only.
@@ -726,57 +762,63 @@ func (s *Service) HandleIncomingPM(ctx context.Context, peer tg.InputPeerClass, 
 	approved, err := s.isApprovedLocked(ctx, senderID)
 	if err != nil {
 		s.logger.Warn("pm permit approval check failed", logging.Error(err), logging.Int64("sender_id", senderID))
-		return true, nil
+		return IngressResult{Handled: true, Outcome: OutcomeStateFailure}, nil
 	}
 	if approved {
-		return false, nil
+		return IngressResult{Handled: false, Outcome: OutcomeAllowed}, nil
 	}
 	if s.repo == nil {
-		return true, nil
+		return IngressResult{Handled: true, Outcome: OutcomeStateFailure}, nil
 	}
 
 	// 4. Blocked state handling: SILENT DROP (no reply loop!)
 	rec, readErr := s.repo.GetPMRecord(ctx, senderID)
 	if readErr != nil {
 		s.logger.Warn("PM state check failed closed", logging.Int64("sender_id", senderID), logging.Error(readErr))
-		return true, nil
+		return IngressResult{Handled: true, Outcome: OutcomeStateFailure}, nil
 	}
 	if rec != nil && rec.Status == StatusBlocked {
-		return true, nil
+		return IngressResult{Handled: true, Outcome: OutcomeBlockedIntercepted}, nil
 	}
 
 	// Authorization must not depend on a Telegram access hash. Approved
 	// senders returned above; unapproved senders without a usable peer must
 	// be intercepted without warning, blocking RPC, or consuming cooldown.
 	if peer == nil {
-		return true, nil
+		s.logger.Warn("pmpermit ingress peer unavailable", logging.Int64("sender_id", senderID))
+		return IngressResult{Handled: true, Outcome: OutcomePeerUnavailable}, nil
+	}
+	if u, ok := peer.(*tg.InputPeerUser); ok && u.UserID != 0 && u.UserID != senderID {
+		s.logger.Warn("pmpermit ingress peer mismatch", logging.Int64("sender_id", senderID))
+		return IngressResult{Handled: true, Outcome: OutcomePeerUnavailable}, nil
 	}
 
-	// 5. Atomically enforce the live cooldown with strictly bounded sender state.
-	// When capacity is exhausted by active senders, suppress a new warning
-	// instead of admitting an unbounded reply storm.
-	if s.warnInCooldown(senderID) {
-		return true, nil
+	// 5. Enforce bounded cooldown before incrementing warning counter.
+	if s.isWarnInCooldown(senderID) {
+		return IngressResult{Handled: true, Outcome: OutcomeCooldownSuppressed}, nil
 	}
 
-	// 6. Warning counter increment
+	// 6. Warning counter increment and cooldown recording.
 	warnCount, err := s.repo.IncrementPMWarn(ctx, senderID)
 	if err != nil {
 		s.logger.Warn("failed to increment pm warn", logging.Error(err))
-		return true, nil
+		return IngressResult{Handled: true, Outcome: OutcomeStateFailure}, nil
 	}
+	s.recordWarnCooldown(senderID)
+
 	s.mu.RLock()
 	maxWarns := s.maxWarns
 	s.mu.RUnlock()
+
 	svc := s.getService()
 	if svc == nil {
-		return true, nil
+		return IngressResult{Handled: true, Outcome: OutcomeWarningDeliveryFailed}, nil
 	}
 
 	if warnCount >= maxWarns {
 		if err := s.blockWithPeerAndWarnLocked(ctx, peer, senderID, "exceeded pm warning threshold", warnCount); err != nil {
 			s.logger.Warn("failed to apply PM block", logging.Int64("sender_id", senderID), logging.Error(err))
-			return true, nil
+			return IngressResult{Handled: true, Outcome: OutcomeStateFailure}, nil
 		}
 		msg, err := s.sendTemplate(ctx, svc, peer, pmLimitResponse, pmLimitTemplate, savedresponse.TemplateVars{})
 		if err != nil {
@@ -786,7 +828,7 @@ func (s *Service) HandleIncomingPM(ctx context.Context, peer tg.InputPeerClass, 
 				s.logger.Warn("PM limit warning ID not persisted", logging.Int64("sender_id", senderID), logging.Error(err))
 			}
 		}
-		return true, nil
+		return IngressResult{Handled: true, Outcome: OutcomeWarningThresholdBlocked}, nil
 	}
 
 	remaining := maxWarns - warnCount
@@ -798,7 +840,7 @@ func (s *Service) HandleIncomingPM(ctx context.Context, peer tg.InputPeerClass, 
 	if err != nil {
 		s.logger.Warn("failed to send pm warning message", logging.Int64("user_id", senderID), logging.Error(err))
 		s.publishEvent("warn", senderID, "", warnCount, fmt.Sprintf("warning %d/%d", warnCount, maxWarns), false, err.Error())
-		return true, nil
+		return IngressResult{Handled: true, Outcome: OutcomeWarningDeliveryFailed}, nil
 	}
 	if msg != nil {
 		if err := s.addWarnID(ctx, senderID, msg.ID); err != nil {
@@ -806,7 +848,7 @@ func (s *Service) HandleIncomingPM(ctx context.Context, peer tg.InputPeerClass, 
 		}
 	}
 	s.publishEvent("warn", senderID, "", warnCount, fmt.Sprintf("warning %d/%d", warnCount, maxWarns), true, "")
-	return true, nil
+	return IngressResult{Handled: true, Outcome: OutcomeWarningDelivered}, nil
 }
 
 func (s *Service) ListApproved(ctx context.Context, limit, offset int) ([]*PMPermitRecord, error) {
