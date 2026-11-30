@@ -359,9 +359,12 @@ type PMPermitEvent struct {
 	MetaData   EventMeta
 	At         time.Time
 	Action     string
+	State      string
 	UserID     int64
 	TargetName string
+	Username   string
 	WarnCount  int
+	MaxWarns   int
 	Reason     string
 	Success    bool
 	Error      string

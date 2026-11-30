@@ -52,3 +52,35 @@ func TestA6PMPermitEventRedactsReasonsAndTelegramErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestPMPermitEvent_StateAndMaxWarnsContract(t *testing.T) {
+	bus := core.NewEventBus()
+	if err := bus.Start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	defer bus.Close()
+
+	received := make(chan *core.PMPermitEvent, 4)
+	unsubscribe := bus.Subscribe(core.EventTypePMPermit, func(event core.Event) {
+		if evt, ok := event.(*core.PMPermitEvent); ok {
+			received <- evt
+		}
+	})
+	defer unsubscribe()
+
+	svc := NewService(nil, nil, 100, nil, logging.Nop())
+	svc.SetMaxWarns(4)
+	svc.SetEventBus(bus)
+
+	svc.publishEvent("warn", 700, "secret name", 2, "warning 2/4", true, "")
+	svc.publishEvent("block", 700, "secret name", 4, "exceeded pm warning threshold", true, "")
+
+	e1 := <-received
+	if e1.State != "pending" || e1.MaxWarns != 4 || e1.WarnCount != 2 || e1.TargetName != "" {
+		t.Fatalf("unexpected warn event: %+v", e1)
+	}
+	e2 := <-received
+	if e2.State != "blocked" || e2.MaxWarns != 4 || e2.Reason != "warning_threshold" || e2.TargetName != "" {
+		t.Fatalf("unexpected threshold block event: %+v", e2)
+	}
+}

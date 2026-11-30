@@ -143,9 +143,10 @@ func (s *Service) SetEventBus(eb *core.EventBus) {
 	s.mu.Unlock()
 }
 
-func (s *Service) publishEvent(action string, userID int64, _ string, warnCount int, _ string, success bool, errStr string) {
+func (s *Service) publishEvent(action string, userID int64, _ string, warnCount int, reason string, success bool, errStr string) {
 	s.mu.RLock()
 	eb := s.eventBus
+	maxWarns := s.maxWarns
 	s.mu.RUnlock()
 	if eb == nil || !eb.HasSubscribersAtPriority(core.EventTypePMPermit, core.PriorityNormal) {
 		return
@@ -153,34 +154,54 @@ func (s *Service) publishEvent(action string, userID int64, _ string, warnCount 
 	// Reasons may be owner-supplied prose and MTProto errors may contain
 	// private message content or credentials. Emit only categorical labels;
 	// detailed failures remain in the returned error, not the EventBus.
-	safeReason := "state_changed"
-	switch action {
-	case "warn":
-		safeReason = "warning"
-	case "approve":
-		safeReason = "approved"
-	case "auto_approve":
-		safeReason = "auto_approved"
-	case "disapprove":
-		safeReason = "approval_revoked"
-	case "block":
-		safeReason = "blocked"
-	case "unblock":
-		safeReason = "unblocked"
-	}
+	safeReason, state := categorizePMPermitOutcome(action, reason, success)
 	if errStr != "" {
 		errStr = "operation_failed"
 	}
 	eb.Publish(&core.PMPermitEvent{
 		At:         time.Now(),
 		Action:     action,
+		State:      state,
 		UserID:     userID,
 		TargetName: "",
 		WarnCount:  warnCount,
+		MaxWarns:   maxWarns,
 		Reason:     safeReason,
 		Success:    success,
 		Error:      errStr,
 	})
+}
+
+func categorizePMPermitOutcome(action, reason string, success bool) (safeReason, state string) {
+	switch action {
+	case "warn":
+		return "warning", "pending"
+	case "approve":
+		if success {
+			return "approved", "approved"
+		}
+		return "approved", "pending"
+	case "auto_approve":
+		return "auto_approved", "approved"
+	case "disapprove":
+		return "approval_revoked", "pending"
+	case "block":
+		r := "blocked"
+		if reason == "exceeded pm warning threshold" {
+			r = "warning_threshold"
+		}
+		if success {
+			return r, "blocked"
+		}
+		return r, "pending"
+	case "unblock":
+		if success {
+			return "unblocked", "pending"
+		}
+		return "unblocked", "blocked"
+	default:
+		return "state_changed", "pending"
+	}
 }
 
 func (s *Service) SetWarnCooldown(d time.Duration) {

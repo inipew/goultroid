@@ -173,18 +173,7 @@ func (p *Plugin) bindEventBus() {
 		p.enqueue(func() {
 			jobCtx, cancel := context.WithTimeout(logCtx, 15*time.Second)
 			defer cancel()
-			actionName := fmt.Sprintf("PMPermit %s", strings.ToUpper(evt.Action))
-			_ = p.svc.LogActionDetailed(
-				jobCtx,
-				actionName,
-				evt.UserID,
-				evt.TargetName,
-				0,
-				"Private Message",
-				evt.Reason,
-				evt.Success,
-				evt.Error,
-			)
+			_ = p.svc.LogPMPermitActivity(jobCtx, evt)
 		})
 	}))
 

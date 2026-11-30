@@ -88,6 +88,7 @@ type Service struct {
 
 	mu         sync.RWMutex
 	cachedDest *LogDestination
+	pmTracker  *pmLogTracker
 
 	deliveredCount      atomic.Int64
 	failedCount         atomic.Int64
@@ -104,8 +105,9 @@ func NewService(repo Repository, svc any, logger logging.Logger) *Service {
 		logger = logging.Nop()
 	}
 	s := &Service{
-		repo:   repo,
-		logger: logger,
+		repo:      repo,
+		logger:    logger,
+		pmTracker: newPMLogTracker(defaultPMLogTrackerCap),
 	}
 	switch v := svc.(type) {
 	case Sender:

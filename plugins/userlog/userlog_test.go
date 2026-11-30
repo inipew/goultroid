@@ -403,13 +403,14 @@ func TestUserLogPlugin_PMPermitEvent(t *testing.T) {
 	})
 
 	for i := 0; i < 20; i++ {
-		if strings.Contains(mockTG.getSent(), "PMPERMIT BLOCK") {
+		if strings.Contains(mockTG.getSent(), "BLOCKED") && strings.Contains(mockTG.getSent(), "888") {
 			break
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	if !strings.Contains(mockTG.getSent(), "PMPERMIT BLOCK") {
-		t.Errorf("expected PMPERMIT BLOCK logged to userlog, got %s", mockTG.getSent())
+	sent := mockTG.getSent()
+	if !strings.Contains(sent, "PMPermit") || !strings.Contains(sent, "BLOCKED") || !strings.Contains(sent, "888") {
+		t.Errorf("expected PMPermit BLOCKED activity for user 888 logged to userlog, got %s", sent)
 	}
 }
 
