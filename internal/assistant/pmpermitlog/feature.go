@@ -120,15 +120,27 @@ func (t *sessionTracker) clear(userID int64) {
 // Feature bridges PMPermit moderation actions to UserLog group messages via the
 // existing a2 interaction runtime. Callback payloads contain only opaque a2 tokens.
 type Feature struct {
-	pm       *pmpermit.Service
-	userlog  *userlog.Service
-	ownerID  int64
-	resolver core.PeerResolver
+	pm                *pmpermit.Service
+	userlog           *userlog.Service
+	ownerID           int64
+	resolver          core.PeerResolver
+	assistantResolver func() core.PeerResolver
 
 	tracker *sessionTracker
 
 	mu sync.RWMutex
 	rt assistantinteraction.DriverRuntime
+}
+
+// SetAssistantResolver configures the Assistant-owned PeerResolver used to
+// resolve UserLog channel targets with the Assistant bot's own access hash.
+func (f *Feature) SetAssistantResolver(fn func() core.PeerResolver) {
+	if f == nil {
+		return
+	}
+	f.mu.Lock()
+	f.assistantResolver = fn
+	f.mu.Unlock()
 }
 
 // New constructs a PMPermit group-log action feature.
@@ -246,12 +258,29 @@ func (f *Feature) DeliverActivity(ctx context.Context, dest userlog.LogDestinati
 	}
 	f.mu.RLock()
 	rt := f.rt
+	assistResolverFn := f.assistantResolver
 	f.mu.RUnlock()
 	if rt.Engine == nil || rt.Admit == nil {
 		return false, nil
 	}
 	if ctx == nil {
 		ctx = context.Background()
+	}
+
+	targetPeer := dest.InputPeer()
+	if dest.Type == userlog.LogDestinationChannel {
+		if assistResolverFn == nil {
+			return false, nil
+		}
+		assistResolver := assistResolverFn()
+		if assistResolver == nil {
+			return false, nil
+		}
+		resolved, resErr := assistResolver.ResolveChat(ctx, fmt.Sprintf("-100%d", dest.ID))
+		if resErr != nil || resolved == nil {
+			return false, nil
+		}
+		targetPeer = resolved
 	}
 
 	stateBytes, err := encodeSessionState(sessionState{
@@ -274,10 +303,11 @@ func (f *Feature) DeliverActivity(ctx context.Context, dest userlog.LogDestinati
 		f.tracker.clear(evt.UserID)
 	}
 
-	if err := rt.Admit(FeatureID, feature.InteractionAction, ActionApprove, f.ownerID, presentationtelegram.MessageTarget{
-		Peer:   dest.InputPeer(),
+	target := presentationtelegram.MessageTarget{
+		Peer:   targetPeer,
 		ChatID: dest.ID,
-	}); err != nil {
+	}
+	if err := rt.Admit(FeatureID, feature.InteractionAction, ActionApprove, f.ownerID, target); err != nil {
 		return true, err
 	}
 
@@ -286,14 +316,11 @@ func (f *Feature) DeliverActivity(ctx context.Context, dest userlog.LogDestinati
 		ActorID:   f.ownerID,
 		State:     stateBytes,
 		TTL:       DefaultTTL,
-		Target: presentationtelegram.MessageTarget{
-			Peer:   dest.InputPeer(),
-			ChatID: dest.ID,
-		},
-		View: view,
+		Target:    target,
+		View:      view,
 	})
 	if err != nil {
-		return true, err
+		return false, nil
 	}
 	f.tracker.set(evt.UserID, dest.ID, created)
 	return true, nil

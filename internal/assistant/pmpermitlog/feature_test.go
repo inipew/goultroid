@@ -229,9 +229,11 @@ func newPMFixture(t *testing.T) *pmFixture {
 	resolver := &core.MockPeerResolver{
 		UserID:   targetUserID,
 		UserPeer: &tg.InputPeerUser{UserID: targetUserID, AccessHash: 987654},
+		ChatPeer: &tg.InputPeerChannel{ChannelID: dest.ID, AccessHash: 555666},
 	}
 
 	feat := New(pmSvc, ulSvc, ownerID, resolver)
+	feat.SetAssistantResolver(func() core.PeerResolver { return resolver })
 	catalog := feature.NewRegistry()
 	spec, err := feature.BindCanonicalCommands(feat.FeatureSpec(), nil)
 	if err != nil {
@@ -490,5 +492,15 @@ func TestPMPermitLog_FailureModes(t *testing.T) {
 	}
 	if !strings.Contains(f.port.lastAnswer(), "failed to refresh log message") {
 		t.Fatalf("expected refresh failure answer, got %q", f.port.lastAnswer())
+	}
+
+	// 4. Channel destination without Assistant resolver must fall back cleanly (handled=false, err=nil)
+	// instead of using Userbot AccessHash and failing with CHANNEL_INVALID.
+	f.feature.SetAssistantResolver(nil)
+	handledFallback, fallbackErr := f.feature.DeliverActivity(ctx, f.dest, &core.PMPermitEvent{
+		At: time.Now().UTC(), Action: "warn", State: "pending", UserID: 2099, MaxWarns: 3, Success: true,
+	})
+	if handledFallback || fallbackErr != nil {
+		t.Fatalf("expected clean fallback (false, nil) when Assistant resolver unavailable, got (%v, %v)", handledFallback, fallbackErr)
 	}
 }

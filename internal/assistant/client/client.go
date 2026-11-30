@@ -85,6 +85,7 @@ type AssistantClient struct {
 	groupEvents           *groupevents.Service
 	groupRules            *grouprules.Service
 	groupRoles            core.GroupRoleResolver
+	corePeerResolver      core.PeerResolver
 	deepLinkSeq           atomic.Uint64
 	rpcExecutor           assistentrpc.Executor
 	featureCatalog        feature.Catalog
@@ -135,6 +136,17 @@ func (c *AssistantClient) GroupRoleResolver() core.GroupRoleResolver {
 	}
 	c.mu.RLock()
 	resolver := c.groupRoles
+	c.mu.RUnlock()
+	return resolver
+}
+
+// PeerResolver exposes the Assistant-managed peer resolver only while running.
+func (c *AssistantClient) PeerResolver() core.PeerResolver {
+	if c == nil || !c.IsRunning() {
+		return nil
+	}
+	c.mu.RLock()
+	resolver := c.corePeerResolver
 	c.mu.RUnlock()
 	return resolver
 }
@@ -207,13 +219,15 @@ func (c *AssistantClient) Start(ctx context.Context) error {
 	managedAPI := &managedAPI{raw: tdClient.API(), executor: c.rpcExecutor}
 	c.resolver.SetEntityFetcher(peer.NewTelegramEntityFetcher(managedAPI))
 	groupRoles := assistantgroupauth.NewTelegramRoleResolver(managedAPI, c.resolver)
+	corePeerResolver := newAssistantCorePeerResolver(managedAPI, c.resolver)
 	c.mu.Lock()
 	c.groupRoles = groupRoles
+	c.corePeerResolver = corePeerResolver
 	c.mu.Unlock()
 	c.cmdRouter.SetGroupRoleResolver(groupRoles)
 	c.cmdRouter.SetGroupQueryReader(newManagedGroupQuery(managedAPI, c.resolver))
 	c.cmdRouter.SetGroupMutationExecutor(newManagedGroupMutation(managedAPI, c.resolver, groupRoles, c.selfID))
-	c.cmdRouter.SetPeerResolver(newAssistantCorePeerResolver(managedAPI, c.resolver))
+	c.cmdRouter.SetPeerResolver(corePeerResolver)
 	c.interaction = interaction.NewClientInteraction(managedAPI, c.logger)
 	c.interaction.SetRPCExecutor(c.rpcExecutor)
 	c.mu.RLock()

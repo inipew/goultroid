@@ -292,6 +292,11 @@ func New(cfg *config.Config) (_ *App, retErr error) {
 		pmPeerResolver = tgRuntime.dispatcher.Resolver()
 	}
 	pmPermitLogFeature := pmpermitlog.New(domServices.pmpermitService, domServices.userlogService, coreDeps.perms.OwnerID, pmPeerResolver)
+	if tgRuntime != nil && tgRuntime.assistant != nil {
+		if aware, ok := tgRuntime.assistant.(interface{ PeerResolver() core.PeerResolver }); ok {
+			pmPermitLogFeature.SetAssistantResolver(aware.PeerResolver)
+		}
+	}
 	if err := pluginManager.RegisterWithContext(context.Background(), pmPermitLogFeature); err != nil {
 		return nil, fmt.Errorf("register PMPermit group log feature: %w", err)
 	}

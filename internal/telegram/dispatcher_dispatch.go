@@ -823,6 +823,9 @@ func (d *Dispatcher) resolveDispatchPeer(ctx context.Context, e tg.Entities, msg
 			return &tg.InputPeerSelf{}
 		}
 		if u, ok := e.Users[p.UserID]; ok && u.AccessHash != 0 {
+			if cacher, ok := r.(interface{ CacheUser(int64, int64, string) }); ok {
+				cacher.CacheUser(p.UserID, u.AccessHash, u.Username)
+			}
 			return &tg.InputPeerUser{UserID: p.UserID, AccessHash: u.AccessHash}
 		}
 		if r != nil {

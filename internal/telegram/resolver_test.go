@@ -212,3 +212,24 @@ func TestResolver_NumericSupergroupIDResolution(t *testing.T) {
 		t.Fatalf("Resolve(%q) from storage = %#v, want InputPeerChannel{ID:%d, Hash:%d}", rawID, peer2, chanID, accessHash)
 	}
 }
+
+func TestResolverCacheUser_PopulatesNumericAndUsernameLookup(t *testing.T) {
+	r := NewResolver(nil, nil)
+	r.CacheUser(949972186, 777888999, "pmuser")
+
+	peer, id, err := r.ResolveUser(context.Background(), "949972186")
+	if err != nil || id != 949972186 {
+		t.Fatalf("expected cached user 949972186, got id=%d err=%v", id, err)
+	}
+	if up, ok := peer.(*tg.InputPeerUser); !ok || up.AccessHash != 777888999 {
+		t.Fatalf("expected AccessHash 777888999, got %#v", peer)
+	}
+
+	peer2, id2, err2 := r.ResolveUser(context.Background(), "@pmuser")
+	if err2 != nil || id2 != 949972186 {
+		t.Fatalf("expected cached username @pmuser -> 949972186, got id=%d err=%v", id2, err2)
+	}
+	if up, ok := peer2.(*tg.InputPeerUser); !ok || up.AccessHash != 777888999 {
+		t.Fatalf("expected AccessHash 777888999 via username, got %#v", peer2)
+	}
+}

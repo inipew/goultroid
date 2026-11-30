@@ -155,6 +155,19 @@ func (r *Resolver) Resolve(ctx context.Context, ref string) (tg.InputPeerClass, 
 	return nil, fmt.Errorf("%w: entity %q could not be resolved", core.ErrNotFound, ref)
 }
 
+// CacheUser records a verified user access hash (and optional username) from
+// incoming or outgoing Telegram entities so subsequent updates without entities
+// (such as UpdateShortMessage) can still resolve the user peer.
+func (r *Resolver) CacheUser(id, accessHash int64, username string) {
+	if r == nil || r.cache == nil || id <= 0 || accessHash == 0 {
+		return
+	}
+	r.cache.Set("user", strconv.FormatInt(id, 10), "user", id, accessHash)
+	if cleaned := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(username), "@")); cleaned != "" {
+		r.cache.Set("user", cleaned, "user", id, accessHash)
+	}
+}
+
 func (r *Resolver) ResolveUser(ctx context.Context, ref string) (tg.InputPeerClass, int64, error) {
 	if r.onResolveUser != nil {
 		r.onResolveUser()
