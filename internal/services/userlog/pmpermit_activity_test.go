@@ -105,6 +105,21 @@ func TestFormatPMPermitActivity_StatesAndEscaping(t *testing.T) {
 	if !strings.Contains(blocked, "<b>PMPermit</b> — <b>BLOCKED</b>") || !strings.Contains(blocked, "warning threshold reached") {
 		t.Fatalf("unexpected blocked output:\n%s", blocked)
 	}
+
+	failedWarn := FormatPMPermitActivity(&core.PMPermitEvent{
+		At:        now,
+		Action:    "warn",
+		State:     "pending",
+		UserID:    9003,
+		WarnCount: 1,
+		MaxWarns:  4,
+		Reason:    "warning",
+		Success:   false,
+		Error:     "operation_failed",
+	})
+	if !strings.Contains(failedWarn, "<b>PMPermit</b> — <b>PENDING</b>") || !strings.Contains(failedWarn, "<b>Outcome:</b> Failed (<code>operation_failed</code>)") {
+		t.Fatalf("unexpected failed warn output:\n%s", failedWarn)
+	}
 }
 
 type memoryUserlogRepo struct {

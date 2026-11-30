@@ -719,7 +719,10 @@ func (s *Service) HandleIncomingPM(ctx context.Context, peer tg.InputPeerClass, 
 	})
 	if err != nil {
 		s.logger.Warn("failed to send pm warning message", logging.Int64("user_id", senderID), logging.Error(err))
-	} else if msg != nil {
+		s.publishEvent("warn", senderID, "", warnCount, fmt.Sprintf("warning %d/%d", warnCount, maxWarns), false, err.Error())
+		return true, nil
+	}
+	if msg != nil {
 		if err := s.addWarnID(ctx, senderID, msg.ID); err != nil {
 			s.logger.Warn("PM warning ID not persisted", logging.Int64("sender_id", senderID), logging.Error(err))
 		}

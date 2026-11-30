@@ -706,3 +706,52 @@ func TestPMPermit_BlockWithPeer_TelegramFailureKeepsDurableBlockedState(t *testi
 		t.Fatal("timed out waiting for failed block event")
 	}
 }
+
+type failingSendTelegram struct {
+	mockTelegram
+	sendErr error
+}
+
+func (f *failingSendTelegram) SendMessage(ctx context.Context, peer tg.InputPeerClass, text string) (*tg.Message, error) {
+	return nil, f.sendErr
+}
+
+func TestPMPermit_HandleIncomingPM_WarnSendFailureReportsFailedOutcome(t *testing.T) {
+	repo := setupTestDB(t)
+	tgMock := &failingSendTelegram{sendErr: errors.New("PEER_FLOOD secret=tok999")}
+	svc := pmpermit.NewService(repo, tgMock, 100, nil, logging.Nop())
+	svc.SetEnabled(true)
+	svc.SetMaxWarns(4)
+	svc.SetWarnCooldown(0)
+
+	bus := core.NewEventBus()
+	if err := bus.Start(context.Background()); err != nil {
+		t.Fatalf("start event bus: %v", err)
+	}
+	defer bus.Close()
+	svc.SetEventBus(bus)
+
+	events := make(chan *core.PMPermitEvent, 2)
+	unsub := bus.Subscribe(core.EventTypePMPermit, func(evt core.Event) {
+		if pmEvt, ok := evt.(*core.PMPermitEvent); ok {
+			events <- pmEvt
+		}
+	})
+	defer unsub()
+
+	ctx := context.Background()
+	peer := &tg.InputPeerUser{UserID: 5553, AccessHash: 99}
+	handled, err := svc.HandleIncomingPM(ctx, peer, 5553)
+	if err != nil || !handled {
+		t.Fatalf("HandleIncomingPM: handled=%v err=%v", handled, err)
+	}
+
+	select {
+	case evt := <-events:
+		if evt.Action != "warn" || evt.State != "pending" || evt.WarnCount != 1 || evt.MaxWarns != 4 || evt.Success || evt.Error != "operation_failed" {
+			t.Fatalf("unexpected failed warn event: %+v", evt)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for failed warn event")
+	}
+}
