@@ -3,6 +3,8 @@ package pmpermit_test
 import (
 	"context"
 	"errors"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -93,8 +95,23 @@ func TestPMPermitHandleIncomingPMOutcome_PeerValidationAndBranches(t *testing.T)
 
 	// Nil peer -> OutcomePeerUnavailable, no warn increment.
 	res, err := svc.HandleIncomingPMOutcome(ctx, nil, 3001)
-	if err != nil || !res.Handled || res.Outcome != pmpermit.OutcomePeerUnavailable {
+	if err != nil || !res.Handled || res.Outcome != pmpermit.OutcomePeerUnavailable || res.Delivery != pmpermit.DeliveryNone {
 		t.Fatalf("nil peer: got %+v err=%v", res, err)
+	}
+	// Missing AccessHash -> OutcomePeerUnavailable, no warn increment.
+	res, err = svc.HandleIncomingPMOutcome(ctx, &tg.InputPeerUser{UserID: 3001, AccessHash: 0}, 3001)
+	if err != nil || !res.Handled || res.Outcome != pmpermit.OutcomePeerUnavailable {
+		t.Fatalf("zero hash: got %+v err=%v", res, err)
+	}
+	// Zero UserID peer -> OutcomePeerUnavailable.
+	res, err = svc.HandleIncomingPMOutcome(ctx, &tg.InputPeerUser{UserID: 0, AccessHash: 123}, 3001)
+	if err != nil || !res.Handled || res.Outcome != pmpermit.OutcomePeerUnavailable {
+		t.Fatalf("zero user id peer: got %+v err=%v", res, err)
+	}
+	// Non-user peer -> OutcomePeerUnavailable.
+	res, err = svc.HandleIncomingPMOutcome(ctx, &tg.InputPeerChat{ChatID: 3001}, 3001)
+	if err != nil || !res.Handled || res.Outcome != pmpermit.OutcomePeerUnavailable {
+		t.Fatalf("non-user peer: got %+v err=%v", res, err)
 	}
 	// Mismatched UserID -> OutcomePeerUnavailable, no warn increment.
 	res, err = svc.HandleIncomingPMOutcome(ctx, &tg.InputPeerUser{UserID: 9999, AccessHash: 123}, 3001)
@@ -193,4 +210,128 @@ type failingUnblockTelegram struct {
 
 func (f *failingUnblockTelegram) UnblockUser(context.Context, tg.InputPeerClass) error {
 	return f.unblockErr
+}
+
+func TestPMPermitThreshold_DeliveryDimensionAndUnblockMissingPeer(t *testing.T) {
+	ctx := context.Background()
+	repo := setupTestDB(t)
+	failSendTG := &failingSendTelegram{sendErr: errors.New("RPC_SEND_FAIL")}
+	svc := pmpermit.NewService(repo, failSendTG, 1001, core.NewPermissions(1001, nil), logging.Nop())
+	svc.SetMaxWarns(1)
+
+	peer := &tg.InputPeerUser{UserID: 3004, AccessHash: 999}
+	res, err := svc.HandleIncomingPMOutcome(ctx, peer, 3004)
+	if err != nil || !res.Handled || res.Outcome != pmpermit.OutcomeWarningThresholdBlocked || res.Delivery != pmpermit.DeliveryFailed {
+		t.Fatalf("expected threshold blocked + delivery failed, got %+v err=%v", res, err)
+	}
+
+	// Unblock without AccessHash must fail closed when Telegram service is active.
+	if err := svc.Unblock(ctx, &tg.InputPeerUser{UserID: 3004}, 3004); err == nil {
+		t.Fatal("expected Unblock without AccessHash to fail closed")
+	}
+	if rec, _ := repo.GetPMRecord(ctx, 3004); rec == nil || rec.Status != pmpermit.StatusBlocked {
+		t.Fatalf("expected blocked status preserved, got %+v", rec)
+	}
+}
+
+type failingResetWarnRepo struct {
+	*mockRepo
+	resetErr error
+}
+
+func (r *failingResetWarnRepo) ResetPMWarn(context.Context, int64) error {
+	return r.resetErr
+}
+
+func TestPMPermitDisapprove_ResetWarnFailureReturnsError(t *testing.T) {
+	ctx := context.Background()
+	base := setupTestDB(t)
+	repo := &failingResetWarnRepo{mockRepo: base, resetErr: errors.New("db write error")}
+	svc := pmpermit.NewService(repo, &mockTelegram{}, 1001, core.NewPermissions(1001, nil), logging.Nop())
+
+	peer := &tg.InputPeerUser{UserID: 3005, AccessHash: 111}
+	if err := svc.ApproveWithPeer(ctx, peer, 3005, "ok", 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Disapprove(ctx, 3005); err == nil {
+		t.Fatal("expected Disapprove to return error when ResetPMWarn fails")
+	}
+}
+
+type concurrentSafeTelegram struct {
+	core.MockTelegramServicer
+	msgCount atomic.Int64
+}
+
+func (c *concurrentSafeTelegram) SendMessage(_ context.Context, _ tg.InputPeerClass, text string) (*tg.Message, error) {
+	id := int(c.msgCount.Add(1))
+	return &tg.Message{ID: id, Message: text}, nil
+}
+
+type failingIncrementRepo struct {
+	*mockRepo
+	incErr error
+}
+
+func (r *failingIncrementRepo) IncrementPMWarn(context.Context, int64) (int, error) {
+	return 0, r.incErr
+}
+
+func TestPMPermitCooldown_ConcurrentCapacitySaturationRace(t *testing.T) {
+	ctx := context.Background()
+	repo := setupTestDB(t)
+	tgMock := &concurrentSafeTelegram{}
+	svc := pmpermit.NewService(repo, tgMock, 1001, core.NewPermissions(1001, nil), logging.Nop())
+	svc.SetWarnCooldown(time.Hour)
+	svc.SetMaxWarns(10)
+
+	const workers = 16
+	const perWorker = 160 // 2560 > 2048 maxPMPermitCooldownUsers
+	var wg sync.WaitGroup
+	for w := 0; w < workers; w++ {
+		wg.Add(1)
+		go func(workerID int) {
+			defer wg.Done()
+			for i := 0; i < perWorker; i++ {
+				uid := int64(10000 + workerID*perWorker + i)
+				peer := &tg.InputPeerUser{UserID: uid, AccessHash: 1}
+				res, err := svc.HandleIncomingPMOutcome(ctx, peer, uid)
+				if err != nil || !res.Handled {
+					t.Errorf("uid %d: handled=%v err=%v", uid, res.Handled, err)
+					return
+				}
+			}
+		}(w)
+	}
+	wg.Wait()
+
+	pending, _, _, err := repo.CountPMRecords(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pending > 2048 {
+		t.Fatalf("cooldown saturation allowed %d > 2048 DB increments", pending)
+	}
+}
+
+func TestPMPermitCooldown_RollbackOnIncrementFailure(t *testing.T) {
+	ctx := context.Background()
+	base := setupTestDB(t)
+	repo := &failingIncrementRepo{mockRepo: base, incErr: errors.New("db write error")}
+	tgMock := &concurrentSafeTelegram{}
+	svc := pmpermit.NewService(repo, tgMock, 1001, core.NewPermissions(1001, nil), logging.Nop())
+	svc.SetWarnCooldown(time.Hour)
+
+	peer := &tg.InputPeerUser{UserID: 3006, AccessHash: 123}
+	res, err := svc.HandleIncomingPMOutcome(ctx, peer, 3006)
+	if err != nil || !res.Handled || res.Outcome != pmpermit.OutcomeStateFailure {
+		t.Fatalf("expected OutcomeStateFailure on IncrementPMWarn error, got %+v err=%v", res, err)
+	}
+
+	// Once DB recovers, the user must NOT be suppressed by a rolled-back cooldown reservation.
+	repo.incErr = nil
+	res, err = svc.HandleIncomingPMOutcome(ctx, peer, 3006)
+	if err != nil || !res.Handled || res.Outcome != pmpermit.OutcomeWarningDelivered {
+		t.Fatalf("expected OutcomeWarningDelivered after rollback and DB recovery, got %+v err=%v", res, err)
+	}
 }

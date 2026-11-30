@@ -153,11 +153,11 @@ func (p *Plugin) HandleMessageEvent(ctx context.Context, message *core.MessageEn
 	}
 	// The service rechecks status under its per-user lock before taking any
 	// moderation action, including when peerInput remains nil.
-	handled, err := p.svc.HandleIncomingPM(ctx, peerInput, senderID, actor)
+	res, err := p.svc.HandleIncomingPMOutcome(ctx, peerInput, senderID, actor)
 	if err != nil {
 		return err
 	}
-	if handled {
+	if res.Handled {
 		if message.IsCommand {
 			core.MarkMessageHandled(senderID, message.ID)
 		}
@@ -245,6 +245,9 @@ func (p *Plugin) handleUnblock(ctx *core.Context) error {
 	peer, target := p.resolveTargetUser(ctx)
 	if target == 0 {
 		return ctx.Status("Could not determine user. Reply to a message, run inside a PM, or provide user ID / @username.")
+	}
+	if peer == nil {
+		return ctx.Status("Could not resolve a usable Telegram peer for this user.")
 	}
 	if err := p.svc.Unblock(ctx.Ctx, peer, target); err != nil {
 		return ctx.Fail(err, "Failed to unblock user.")
@@ -348,6 +351,9 @@ func (p *Plugin) handleToggle(ctx *core.Context) error {
 		peer, target := p.resolveTargetUser(&subCtx)
 		if target == 0 {
 			return ctx.Status("Could not determine user to unblock.")
+		}
+		if peer == nil {
+			return ctx.Status("Could not resolve a usable Telegram peer for this user.")
 		}
 		if err := p.svc.Unblock(ctx.Ctx, peer, target); err != nil {
 			return ctx.Fail(err, "Failed to unblock user.")

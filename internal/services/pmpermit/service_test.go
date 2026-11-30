@@ -244,7 +244,7 @@ func TestPMPermit_HandleIncomingPM(t *testing.T) {
 
 	ctx := context.Background()
 	sender := int64(88888)
-	peer := &tg.InputPeerUser{UserID: sender}
+	peer := &tg.InputPeerUser{UserID: sender, AccessHash: 123}
 
 	// 1st unapproved message -> warning 1
 	handled, err := svc.HandleIncomingPM(ctx, peer, sender)
@@ -371,7 +371,7 @@ func TestPMPermit_BlockUser_MTProto(t *testing.T) {
 
 	ctx := context.Background()
 	spammer := int64(111222)
-	peer := &tg.InputPeerUser{UserID: spammer}
+	peer := &tg.InputPeerUser{UserID: spammer, AccessHash: 123}
 
 	// 1 message reaches maxWarns=1 -> blocked via MTProto
 	_, _ = svc.HandleIncomingPM(ctx, peer, spammer)
@@ -428,7 +428,7 @@ func TestPMPermit_SilentDropOnBlocked(t *testing.T) {
 
 	ctx := context.Background()
 	user := int64(77777)
-	peer := &tg.InputPeerUser{UserID: user}
+	peer := &tg.InputPeerUser{UserID: user, AccessHash: 123}
 
 	// Explicitly block user
 	_ = svc.Block(ctx, user, "bad actor")
@@ -494,7 +494,7 @@ func TestPMPermit_WarnCooldown_Burst(t *testing.T) {
 
 	ctx := context.Background()
 	user := int64(333444)
-	peer := &tg.InputPeerUser{UserID: user}
+	peer := &tg.InputPeerUser{UserID: user, AccessHash: 123}
 
 	// Message 1: triggers warning 1
 	handled, _ := svc.HandleIncomingPM(ctx, peer, user)
@@ -530,8 +530,9 @@ func TestPMPermit_UnblockAndStats(t *testing.T) {
 	userB := int64(222)
 	userC := int64(333)
 
+	userBPeer := &tg.InputPeerUser{UserID: userB, AccessHash: 123}
 	_ = svc.ApproveWithPeer(ctx, &tg.InputPeerUser{UserID: userA, AccessHash: 123}, userA, "friend", 0)
-	_ = svc.Block(ctx, userB, "spam")
+	_ = svc.BlockWithPeer(ctx, userBPeer, userB, "spam")
 	_, _ = db.IncrementPMWarn(ctx, userC)
 
 	pending, approved, blocked, err := svc.GetStats(ctx)
@@ -548,7 +549,7 @@ func TestPMPermit_UnblockAndStats(t *testing.T) {
 	}
 
 	// Unblock userB
-	if err := svc.Unblock(ctx, nil, userB); err != nil {
+	if err := svc.Unblock(ctx, userBPeer, userB); err != nil {
 		t.Fatalf("Unblock failed: %v", err)
 	}
 	rec, _ := db.GetPMRecord(ctx, userB)

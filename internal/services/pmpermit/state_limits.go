@@ -65,23 +65,26 @@ func (c *boundedApprovalCache) Len() int {
 }
 
 func (s *Service) warnInCooldown(userID int64) bool {
-	if s.isWarnInCooldown(userID) {
-		return true
-	}
-	s.recordWarnCooldown(userID)
-	return false
+	_, _, allowed := s.tryRecordWarnCooldown(userID)
+	return !allowed
 }
 
-func (s *Service) isWarnInCooldown(userID int64) bool {
+// tryRecordWarnCooldown atomically checks cooldown and global capacity, and
+// reserves a slot for userID under warnTimeMu. Never hold warnTimeMu across DB or RPC.
+func (s *Service) tryRecordWarnCooldown(userID int64) (previous time.Time, hadPrevious bool, allowed bool) {
 	cooldown := s.WarnCooldown()
-	if cooldown <= 0 {
-		return false
+	if cooldown <= 0 || userID == 0 {
+		return time.Time{}, false, true
 	}
 	now := time.Now()
 	s.warnTimeMu.Lock()
 	defer s.warnTimeMu.Unlock()
 	if last, tracked := s.lastWarnTime[userID]; tracked {
-		return now.Sub(last) < cooldown
+		if now.Sub(last) < cooldown {
+			return time.Time{}, false, false
+		}
+		s.lastWarnTime[userID] = now
+		return last, true, true
 	}
 	if len(s.lastWarnTime) >= maxPMPermitCooldownUsers {
 		for id, last := range s.lastWarnTime {
@@ -91,31 +94,24 @@ func (s *Service) isWarnInCooldown(userID int64) bool {
 		}
 		if len(s.lastWarnTime) >= maxPMPermitCooldownUsers {
 			// All slots are active: fail closed, without a warning/RPC burst.
-			return true
-		}
-	}
-	return false
-}
-
-func (s *Service) recordWarnCooldown(userID int64) {
-	cooldown := s.WarnCooldown()
-	if cooldown <= 0 || userID == 0 {
-		return
-	}
-	now := time.Now()
-	s.warnTimeMu.Lock()
-	defer s.warnTimeMu.Unlock()
-	if _, tracked := s.lastWarnTime[userID]; !tracked && len(s.lastWarnTime) >= maxPMPermitCooldownUsers {
-		for id, last := range s.lastWarnTime {
-			if now.Sub(last) >= cooldown {
-				delete(s.lastWarnTime, id)
-			}
-		}
-		if len(s.lastWarnTime) >= maxPMPermitCooldownUsers {
-			return
+			return time.Time{}, false, false
 		}
 	}
 	s.lastWarnTime[userID] = now
+	return time.Time{}, false, true
+}
+
+func (s *Service) rollbackWarnCooldown(userID int64, previous time.Time, hadPrevious bool) {
+	if userID == 0 {
+		return
+	}
+	s.warnTimeMu.Lock()
+	if hadPrevious {
+		s.lastWarnTime[userID] = previous
+	} else {
+		delete(s.lastWarnTime, userID)
+	}
+	s.warnTimeMu.Unlock()
 }
 
 func (s *Service) clearWarnCooldown(userID int64) {
