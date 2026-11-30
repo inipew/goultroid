@@ -625,6 +625,10 @@ func (s *Service) Disapprove(ctx context.Context, userID int64) error {
 	if rec != nil && rec.Status == StatusBlocked {
 		return fmt.Errorf("user %d is blocked; use unblock instead of disapprove", userID)
 	}
+	if err := s.repo.ResetPMWarn(ctx, userID); err != nil {
+		s.logger.Warn("failed to reset PM warnings after disapproval", logging.Int64("user_id", userID), logging.Error(err))
+		return fmt.Errorf("reset PM warnings after disapproval: %w", err)
+	}
 	if err := s.repo.SetPMStatus(ctx, userID, StatusPending, "approval revoked", nil); err != nil {
 		return err
 	}
@@ -632,10 +636,6 @@ func (s *Service) Disapprove(ctx context.Context, userID int64) error {
 	s.clearWarnCooldown(userID)
 	if err := s.clearWarnIDs(ctx, userID); err != nil {
 		s.logger.Warn("failed to clear PM warning IDs", logging.Int64("user_id", userID), logging.Error(err))
-	}
-	if err := s.repo.ResetPMWarn(ctx, userID); err != nil {
-		s.logger.Warn("failed to reset PM warnings after disapproval", logging.Int64("user_id", userID), logging.Error(err))
-		return fmt.Errorf("reset PM warnings after disapproval: %w", err)
 	}
 	s.publishEvent("disapprove", userID, "", 0, "approval revoked", true, "")
 	return nil
@@ -652,10 +652,11 @@ func (s *Service) Unblock(ctx context.Context, peer tg.InputPeerClass, userID in
 	}
 	// Do not publish a pending state while Telegram still blocks the peer.
 	if svc := s.getService(); svc != nil {
-		if !usablePeer(peer) {
-			return fmt.Errorf("pm permit: unresolved or incomplete peer for user %d", userID)
+		userPeer, ok := peer.(*tg.InputPeerUser)
+		if !ok || !usablePeer(userPeer) || userPeer.UserID != userID {
+			return fmt.Errorf("pm permit: unresolved or mismatched peer for user %d", userID)
 		}
-		if err := svc.UnblockUser(ctx, peer); err != nil {
+		if err := svc.UnblockUser(ctx, userPeer); err != nil {
 			s.publishEvent("unblock", userID, "", 0, "unblocked by user", false, err.Error())
 			return fmt.Errorf("unblock user via Telegram: %w", err)
 		}
@@ -834,7 +835,7 @@ func (s *Service) HandleIncomingPMOutcome(ctx context.Context, peer tg.InputPeer
 	if warnCount >= maxWarns {
 		if err := s.blockWithPeerAndWarnLocked(ctx, userPeer, senderID, "exceeded pm warning threshold", warnCount); err != nil {
 			s.logger.Warn("failed to apply PM block", logging.Int64("sender_id", senderID), logging.Error(err))
-			return IngressResult{Handled: true, Outcome: OutcomeStateFailure, Delivery: DeliveryFailed}, nil
+			return IngressResult{Handled: true, Outcome: OutcomeStateFailure, Delivery: DeliveryNone}, nil
 		}
 		delivery := DeliveryDelivered
 		msg, err := s.sendTemplate(ctx, svc, userPeer, pmLimitResponse, pmLimitTemplate, savedresponse.TemplateVars{})

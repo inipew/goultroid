@@ -73,12 +73,11 @@ func TestPMPermitEvent_StateAndMaxWarnsContract(t *testing.T) {
 	svc.SetEventBus(bus)
 
 	svc.publishEvent("warn", 700, "secret name", 2, "warning 2/4", true, "")
-	svc.publishEvent("block", 700, "secret name", 4, "exceeded pm warning threshold", true, "")
-
 	e1 := <-received
 	if e1.State != "pending" || e1.MaxWarns != 4 || e1.WarnCount != 2 || e1.TargetName != "" {
 		t.Fatalf("unexpected warn event: %+v", e1)
 	}
+	svc.publishEvent("block", 700, "secret name", 4, "exceeded pm warning threshold", true, "")
 	e2 := <-received
 	if e2.State != "blocked" || e2.MaxWarns != 4 || e2.Reason != "warning_threshold" || e2.TargetName != "" {
 		t.Fatalf("unexpected threshold block event: %+v", e2)

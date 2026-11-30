@@ -229,8 +229,38 @@ func TestPMPermitThreshold_DeliveryDimensionAndUnblockMissingPeer(t *testing.T) 
 	if err := svc.Unblock(ctx, &tg.InputPeerUser{UserID: 3004}, 3004); err == nil {
 		t.Fatal("expected Unblock without AccessHash to fail closed")
 	}
+	// Unblock with mismatched UserID or non-user peer must fail closed.
+	if err := svc.Unblock(ctx, &tg.InputPeerUser{UserID: 9999, AccessHash: 999}, 3004); err == nil {
+		t.Fatal("expected Unblock with mismatched UserID to fail closed")
+	}
+	if err := svc.Unblock(ctx, &tg.InputPeerChannel{ChannelID: 3004, AccessHash: 999}, 3004); err == nil {
+		t.Fatal("expected Unblock with non-user peer to fail closed")
+	}
 	if rec, _ := repo.GetPMRecord(ctx, 3004); rec == nil || rec.Status != pmpermit.StatusBlocked {
 		t.Fatalf("expected blocked status preserved, got %+v", rec)
+	}
+}
+
+type failingSetStatusRepo struct {
+	*mockRepo
+	setErr error
+}
+
+func (r *failingSetStatusRepo) SetPMStatus(context.Context, int64, string, string, *time.Time) error {
+	return r.setErr
+}
+
+func TestPMPermitThreshold_DeliveryNoneOnBlockStateFailure(t *testing.T) {
+	ctx := context.Background()
+	base := setupTestDB(t)
+	repo := &failingSetStatusRepo{mockRepo: base, setErr: errors.New("db write error")}
+	svc := pmpermit.NewService(repo, &mockTelegram{}, 1001, core.NewPermissions(1001, nil), logging.Nop())
+	svc.SetMaxWarns(1)
+
+	peer := &tg.InputPeerUser{UserID: 3007, AccessHash: 999}
+	res, err := svc.HandleIncomingPMOutcome(ctx, peer, 3007)
+	if err != nil || !res.Handled || res.Outcome != pmpermit.OutcomeStateFailure || res.Delivery != pmpermit.DeliveryNone {
+		t.Fatalf("expected OutcomeStateFailure + DeliveryNone when block SetPMStatus fails, got %+v err=%v", res, err)
 	}
 }
 
@@ -255,6 +285,13 @@ func TestPMPermitDisapprove_ResetWarnFailureReturnsError(t *testing.T) {
 	}
 	if err := svc.Disapprove(ctx, 3005); err == nil {
 		t.Fatal("expected Disapprove to return error when ResetPMWarn fails")
+	}
+	rec, recErr := repo.GetPMRecord(ctx, 3005)
+	if recErr != nil || rec == nil || rec.Status != pmpermit.StatusApproved {
+		t.Fatalf("expected StatusApproved preserved on ResetPMWarn failure (no partial mutation), got %+v err=%v", rec, recErr)
+	}
+	if ok, _ := svc.IsApproved(ctx, 3005); !ok {
+		t.Fatal("expected IsApproved to remain true on ResetPMWarn failure")
 	}
 }
 
