@@ -9,11 +9,11 @@ import (
 	"github.com/inipew/goultroid/internal/assistant/command"
 	"github.com/inipew/goultroid/internal/core"
 	"github.com/inipew/goultroid/internal/execution"
-	"go.uber.org/zap"
+	"github.com/inipew/goultroid/internal/logging"
 )
 
 func TestCommandRouterPresentationOverrideShadowsCanonicalEntry(t *testing.T) {
-	r := command.NewRouter(zap.NewNop())
+	r := command.NewRouter(logging.Nop())
 	legacyCalled := false
 	coreRouter := core.NewRouter(".")
 	if err := coreRouter.Register(core.Command{
@@ -59,7 +59,7 @@ func TestCommandRouterPresentationOverrideShadowsCanonicalEntry(t *testing.T) {
 }
 
 func TestCommandRouterPresentationOverrideRequiresCanonicalCommand(t *testing.T) {
-	r := command.NewRouter(zap.NewNop())
+	r := command.NewRouter(logging.Nop())
 	r.RegisterPresentationOverride("/missing", func(*command.Context) error {
 		t.Fatal("orphaned presentation override should not run")
 		return nil

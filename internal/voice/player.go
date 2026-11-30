@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"go.uber.org/zap"
+	"github.com/inipew/goultroid/internal/logging"
 )
 
 type sessionTeardownProgress struct {
@@ -23,7 +23,7 @@ type Service struct {
 	backend     Backend
 	repo        Repository
 	resolver    *Resolver
-	logger      *zap.Logger
+	logger      logging.Logger
 	idleTimeout time.Duration
 
 	shutdownMu      sync.Mutex
@@ -39,9 +39,9 @@ type Service struct {
 }
 
 // NewService creates a new voice Service coordinator.
-func NewService(backend Backend, repo Repository, resolver *Resolver, logger *zap.Logger) *Service {
+func NewService(backend Backend, repo Repository, resolver *Resolver, logger logging.Logger) *Service {
 	if logger == nil {
-		logger = zap.NewNop()
+		logger = logging.Nop()
 	}
 	s := &Service{
 		backend:         backend,
@@ -184,9 +184,11 @@ func (s *Service) Play(ctx context.Context, chatID int64, source Source) (*Sessi
 			return nil, false, err
 		}
 		s.logger.Info("enqueued track to voice queue",
-			zap.Int64("chat_id", chatID),
-			zap.String("title", source.Title),
-			zap.Int("queue_len", sess.Queue().Len()),
+			logging.Component("voice"),
+			logging.Operation("playback"),
+			logging.Event("track_enqueued"),
+			logging.Int64("chat_id", chatID),
+			logging.Int("queue_len", sess.Queue().Len()),
 		)
 		return sess, true, nil
 	}
@@ -220,8 +222,10 @@ func (s *Service) Play(ctx context.Context, chatID int64, source Source) (*Sessi
 	}
 
 	s.logger.Info("started voice playback",
-		zap.Int64("chat_id", chatID),
-		zap.String("title", source.Title),
+		logging.Component("voice"),
+		logging.Operation("playback"),
+		logging.Event("playback_started"),
+		logging.Int64("chat_id", chatID),
 	)
 
 	return sess, false, nil
@@ -397,7 +401,12 @@ func (s *Service) Leave(ctx context.Context, chatID int64) error {
 	_ = sess.Queue().Clear(ctx)
 	_ = s.backend.Stop(ctx, chatID)
 	if err := s.backend.Leave(ctx, chatID); err != nil {
-		s.logger.Warn("backend leave reported error", zap.Error(err))
+		s.logger.Warn("backend leave reported error",
+			logging.Component("voice"),
+			logging.Operation("playback"),
+			logging.Event("backend_leave_error"),
+			logging.Error(err),
+		)
 	}
 	_ = sess.SetState(StateIdle)
 	sess.SetCurrent(nil)

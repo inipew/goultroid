@@ -9,7 +9,7 @@ import (
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/core"
 	"github.com/inipew/goultroid/internal/idempotency"
-	"go.uber.org/zap"
+	"github.com/inipew/goultroid/internal/logging"
 )
 
 func TestDispatcher_InvocationDeniedBeforeDurableAndTaskAdmission(t *testing.T) {
@@ -27,7 +27,7 @@ func TestDispatcher_InvocationDeniedBeforeDurableAndTaskAdmission(t *testing.T) 
 	}
 
 	repo := &countingIdempotencyRepository{}
-	d := NewDispatcher(router, core.NewPermissions(100, nil), nil, zap.NewNop())
+	d := NewDispatcher(router, core.NewPermissions(100, nil), nil, logging.Nop())
 	d.SetIdempotency(idempotency.NewManager(time.Minute, repo))
 
 	msg := &tg.Message{
@@ -61,7 +61,7 @@ func TestDispatcher_DefaultSudoCommandAllowsSudoInvocation(t *testing.T) {
 		t.Fatalf("register command: %v", err)
 	}
 
-	d := NewDispatcher(router, core.NewPermissions(100, []int64{200}), nil, zap.NewNop())
+	d := NewDispatcher(router, core.NewPermissions(100, []int64{200}), nil, logging.Nop())
 	configureDispatcherTasks(t, d)
 	msg := &tg.Message{
 		ID:      2,
@@ -94,7 +94,7 @@ func TestDispatcher_OutgoingOwnerBypassesSelfLookup(t *testing.T) {
 		t.Fatalf("register command: %v", err)
 	}
 
-	d := NewDispatcher(router, nil, nil, zap.NewNop())
+	d := NewDispatcher(router, nil, nil, logging.Nop())
 	configureDispatcherTasks(t, d)
 	msg := &tg.Message{
 		ID:      3,

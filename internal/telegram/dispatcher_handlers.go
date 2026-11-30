@@ -9,8 +9,8 @@ import (
 
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/core"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/tasks"
-	"go.uber.org/zap"
 )
 
 // HandlerPriority determines the execution order of raw message handlers.
@@ -445,8 +445,11 @@ func (d *Dispatcher) safeExecuteMessageHook(
 		if r := recover(); r != nil {
 			d.logger.Error("message interceptor panicked",
 				// Panic values can contain the raw private message. Type only.
-				zap.String("panic_type", fmt.Sprintf("%T", r)),
-				zap.Bool("fail_closed", failClosed),
+				logging.Component("telegram"),
+				logging.Operation("message_interceptor"),
+				logging.Event("interceptor_panicked"),
+				logging.String("panic_type", fmt.Sprintf("%T", r)),
+				logging.Bool("fail_closed", failClosed),
 			)
 			handled = failClosed
 		}
@@ -465,10 +468,10 @@ func (d *Dispatcher) safeExecuteMessageHook(
 		// Hook errors are plugin-controlled and may include private message
 		// bodies, tokens, or chat text. Keep bounded diagnostics only.
 		d.logger.Warn("message interceptor returned error",
-			zap.String("error_type", fmt.Sprintf("%T", err)),
-			zap.Bool("canceled", errors.Is(err, context.Canceled)),
-			zap.Bool("deadline_exceeded", errors.Is(err, context.DeadlineExceeded)),
-			zap.Bool("fail_closed", failClosed),
+			logging.String("error_type", fmt.Sprintf("%T", err)),
+			logging.Bool("canceled", errors.Is(err, context.Canceled)),
+			logging.Bool("deadline_exceeded", errors.Is(err, context.DeadlineExceeded)),
+			logging.Bool("fail_closed", failClosed),
 		)
 		return failClosed
 	}

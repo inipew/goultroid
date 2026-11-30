@@ -8,8 +8,8 @@ import (
 
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/core"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/tasks"
-	"go.uber.org/zap"
 )
 
 // phase7DecisionClient models accepted work without starting a second engine.
@@ -66,7 +66,7 @@ func TestPhase7ExpiredDecisionBudgetHonorsSecurityPolicy(t *testing.T) {
 		{name: "local feature", priority: PriorityFeature},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, zap.NewNop())
+			d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, logging.Nop())
 			client := &phase7DecisionClient{run: true}
 			d.SetTasks(client)
 			h, envelope, msg := decisionPolicyFixture(tc.priority, func(context.Context, *core.MessageEnvelope) error {
@@ -101,7 +101,7 @@ func TestPhase7BudgetExpirationBetweenHandlersPreservesRemainingSecurity(t *test
 		{name: "disabled security next is skipped", secondPriority: PrioritySecurity, disableSecond: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, zap.NewNop())
+			d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, logging.Nop())
 			client := &phase7DecisionClient{run: true}
 			d.SetTasks(client)
 			ctx, cancel := context.WithCancel(context.Background())
@@ -137,7 +137,7 @@ func TestPhase7UnscopedHandlerCannotBypassSecurityAfterDeadline(t *testing.T) {
 		{priority: PrioritySecurity, want: true},
 		{priority: PriorityFeature},
 	} {
-		d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, zap.NewNop())
+		d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, logging.Nop())
 		ctx, cancel := context.WithCancel(context.Background())
 		h, envelope, msg := decisionPolicyFixture(tc.priority, func(context.Context, *core.MessageEnvelope) error {
 			cancel()
@@ -153,7 +153,7 @@ func TestPhase7UnscopedHandlerCannotBypassSecurityAfterDeadline(t *testing.T) {
 }
 
 func TestPhase7DecisionTaskDeadlineTracksSharedIngressBudget(t *testing.T) {
-	d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, zap.NewNop())
+	d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, logging.Nop())
 	client := &phase7DecisionClient{run: true}
 	d.SetTasks(client)
 	h, envelope, msg := decisionPolicyFixture(PrioritySecurity, func(ctx context.Context, _ *core.MessageEnvelope) error {
@@ -193,7 +193,7 @@ func TestPhase7TaskTerminalOutcomeRespectsPolicy(t *testing.T) {
 		{name: "feature failure", priority: PriorityFeature, outcome: tasks.OutcomeFailed},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, zap.NewNop())
+			d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, logging.Nop())
 			d.SetTasks(&phase7DecisionClient{outcome: tc.outcome})
 			h, envelope, msg := decisionPolicyFixture(tc.priority, func(context.Context, *core.MessageEnvelope) error {
 				t.Fatal("terminal result fixture must not invoke handler")
@@ -208,7 +208,7 @@ func TestPhase7TaskTerminalOutcomeRespectsPolicy(t *testing.T) {
 }
 
 func TestPhase7DecisionWaitFailureAvoidsBlockingControlPlaneCancellation(t *testing.T) {
-	d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, zap.NewNop())
+	d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, logging.Nop())
 	client := &phase7DecisionClient{waitErr: context.DeadlineExceeded}
 	d.SetTasks(client)
 	h, envelope, msg := decisionPolicyFixture(PrioritySecurity, func(context.Context, *core.MessageEnvelope) error {

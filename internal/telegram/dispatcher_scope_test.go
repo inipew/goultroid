@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/inipew/goultroid/internal/core"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/tasks"
-	"go.uber.org/zap"
 )
 
 type scopeCaptureTaskClient struct {
@@ -38,7 +38,7 @@ func (c *scopeCaptureTaskClient) captured() tasks.WorkSpec {
 }
 
 func TestSubmitInteractiveCommandPreservesCommandScope(t *testing.T) {
-	dispatcher := NewDispatcher(core.NewRouter("."), core.NewPermissions(100, nil), nil, zap.NewNop())
+	dispatcher := NewDispatcher(core.NewRouter("."), core.NewPermissions(100, nil), nil, logging.Nop())
 	client := &scopeCaptureTaskClient{}
 	dispatcher.SetTasks(client)
 
@@ -56,7 +56,7 @@ func TestSubmitInteractiveCommandPreservesCommandScope(t *testing.T) {
 }
 
 func TestP5UserbotCommandAdmissionKeepsResourceProfile(t *testing.T) {
-	dispatcher := NewDispatcher(core.NewRouter("."), core.NewPermissions(100, nil), nil, zap.NewNop())
+	dispatcher := NewDispatcher(core.NewRouter("."), core.NewPermissions(100, nil), nil, logging.Nop())
 	client := &scopeCaptureTaskClient{}
 	dispatcher.SetTasks(client)
 

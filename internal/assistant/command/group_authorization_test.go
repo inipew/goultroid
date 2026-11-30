@@ -10,8 +10,8 @@ import (
 	"github.com/inipew/goultroid/internal/assistant/command"
 	"github.com/inipew/goultroid/internal/core"
 	"github.com/inipew/goultroid/internal/execution"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/tasks"
-	"go.uber.org/zap"
 )
 
 type p7cTicket struct {
@@ -111,7 +111,7 @@ func TestP7CContextualAuthorizationCachedPreflightThenFreshAfterAdmission(t *tes
 			BanUsers: true,
 		}),
 	}
-	router := command.NewRouter(zap.NewNop())
+	router := command.NewRouter(logging.Nop())
 	router.SetTasks(client)
 	router.SetGroupRoleResolver(resolver)
 
@@ -163,7 +163,7 @@ func TestP7CPreflightDenialPreventsTaskAdmission(t *testing.T) {
 		cached: p7cVerified(core.GroupActorRoleMember, core.GroupAdminRights{}),
 		fresh:  p7cVerified(core.GroupActorRoleAdministrator, core.GroupAdminRights{}),
 	}
-	router := command.NewRouter(zap.NewNop())
+	router := command.NewRouter(logging.Nop())
 	router.SetTasks(client)
 	router.SetGroupRoleResolver(resolver)
 
@@ -202,7 +202,7 @@ func TestP7CFreshRevalidationRejectsRoleDowngradeAfterAdmission(t *testing.T) {
 		cached: p7cVerified(core.GroupActorRoleAdministrator, core.GroupAdminRights{DeleteMessages: true}),
 		fresh:  p7cVerified(core.GroupActorRoleMember, core.GroupAdminRights{}),
 	}
-	router := command.NewRouter(zap.NewNop())
+	router := command.NewRouter(logging.Nop())
 	router.SetTasks(client)
 	router.SetGroupRoleResolver(resolver)
 
@@ -249,7 +249,7 @@ func TestP7COwnerDoesNotBypassContextualGroupRole(t *testing.T) {
 		cached: p7cVerified(core.GroupActorRoleMember, core.GroupAdminRights{}),
 		fresh:  p7cVerified(core.GroupActorRoleAdministrator, core.GroupAdminRights{}),
 	}
-	router := command.NewRouter(zap.NewNop())
+	router := command.NewRouter(logging.Nop())
 	router.SetOwner(ownerID, nil)
 	router.SetTasks(client)
 	router.SetGroupRoleResolver(resolver)
@@ -286,7 +286,7 @@ func TestP7CContextualAuthorizationRequiresTaskEngine(t *testing.T) {
 		cached: p7cVerified(core.GroupActorRoleAdministrator, core.GroupAdminRights{}),
 		fresh:  p7cVerified(core.GroupActorRoleAdministrator, core.GroupAdminRights{}),
 	}
-	router := command.NewRouter(zap.NewNop())
+	router := command.NewRouter(logging.Nop())
 	router.SetGroupRoleResolver(resolver)
 
 	coreRouter := core.NewRouter(".")
@@ -324,7 +324,7 @@ func TestP7CDoesNotOpenAssistantGroupMutationTransport(t *testing.T) {
 			BanUsers: true,
 		}),
 	}
-	router := command.NewRouter(zap.NewNop())
+	router := command.NewRouter(logging.Nop())
 	router.SetTasks(client)
 	router.SetGroupRoleResolver(resolver)
 
@@ -360,7 +360,7 @@ func TestP7CCommandsWithoutContextualMetadataStayLazy(t *testing.T) {
 		cached: p7cVerified(core.GroupActorRoleAdministrator, core.GroupAdminRights{}),
 		fresh:  p7cVerified(core.GroupActorRoleAdministrator, core.GroupAdminRights{}),
 	}
-	router := command.NewRouter(zap.NewNop())
+	router := command.NewRouter(logging.Nop())
 	router.SetGroupRoleResolver(resolver)
 
 	called := false

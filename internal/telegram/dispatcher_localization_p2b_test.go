@@ -8,8 +8,8 @@ import (
 
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/core"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/services/localization"
-	"go.uber.org/zap"
 )
 
 func TestP2BDispatcherBindsInvocationLocalizer(t *testing.T) {
@@ -30,7 +30,7 @@ func TestP2BDispatcherBindsInvocationLocalizer(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	d := NewDispatcher(router, perms, nil, zap.NewNop())
+	d := NewDispatcher(router, perms, nil, logging.Nop())
 	configureDispatcherTasks(t, d)
 	d.SetSelfID(1001)
 	base := localization.New(localization.LocaleEnglish)

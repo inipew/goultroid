@@ -10,10 +10,10 @@ import (
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/assistant/client"
 	"github.com/inipew/goultroid/internal/core"
+	"github.com/inipew/goultroid/internal/logging"
 	inlineservice "github.com/inipew/goultroid/internal/services/inline"
 	"github.com/inipew/goultroid/internal/services/pmrelay"
 	"github.com/inipew/goultroid/internal/tasks"
-	"go.uber.org/zap"
 )
 
 func TestLifecycle(t *testing.T) {
@@ -222,7 +222,7 @@ func (*captureInlineTaskClient) Snapshot(tasks.TaskID) (tasks.TaskSnapshot, bool
 func TestUpdateHandlers_DynamicInlineMediaCarriesAdmissionAuthority(t *testing.T) {
 	dispatcher := tg.NewUpdateDispatcher()
 	registry := inlineservice.NewRegistry()
-	engine := inlineservice.NewEngine(registry, zap.NewNop())
+	engine := inlineservice.NewEngine(registry, logging.Nop())
 	scope := tasks.ScopeIdentity{Owner: "plugin:saved", Generation: 11}
 	engine.SetDynamicSource(&inlineAdmissionDynamicSource{scope: scope})
 

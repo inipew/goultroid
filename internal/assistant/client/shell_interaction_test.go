@@ -13,12 +13,12 @@ import (
 	"github.com/inipew/goultroid/internal/execution"
 	rootinteraction "github.com/inipew/goultroid/internal/interaction"
 	"github.com/inipew/goultroid/internal/interaction/orchestration"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/plugin"
 	"github.com/inipew/goultroid/internal/presentation"
 	presentationtelegram "github.com/inipew/goultroid/internal/presentation/telegram"
 	inlineservice "github.com/inipew/goultroid/internal/services/inline"
 	"github.com/inipew/goultroid/internal/services/pmrelay"
-	"go.uber.org/zap"
 )
 
 type shellTestPort struct {
@@ -105,7 +105,7 @@ func newShellEngine(t *testing.T) (*plugin.Manager, *AssistantClient, *shellTest
 		manager.Shutdown()
 		t.Fatalf("orchestration.New() error = %v", err)
 	}
-	client := NewAssistantClient(1, "hash", "token", zap.NewNop())
+	client := NewAssistantClient(1, "hash", "token", logging.Nop())
 	client.SetOwner(7, nil)
 	client.SetInteractionFoundation(manager.FeatureCatalog(), manager.InteractionRuntime(), manager.ActionDispatcher())
 	client.interactionIngress = &interactionIngress{
@@ -336,7 +336,7 @@ func TestAssistantShellOwnerStartUsesA2Canary(t *testing.T) {
 	if err != nil {
 		t.Fatalf("orchestration.New() error = %v", err)
 	}
-	client := NewAssistantClient(1, "hash", "token", zap.NewNop())
+	client := NewAssistantClient(1, "hash", "token", logging.Nop())
 	client.SetOwner(7, nil)
 	audience, audienceRepo := newAssistantAudienceRegistry(t)
 	client.SetAudienceRegistry(audience)
@@ -384,7 +384,7 @@ func TestAssistantShellVisitorStartUsesPublicReadOnlyPath(t *testing.T) {
 	if err != nil {
 		t.Fatalf("orchestration.New() error = %v", err)
 	}
-	client := NewAssistantClient(1, "hash", "token", zap.NewNop())
+	client := NewAssistantClient(1, "hash", "token", logging.Nop())
 	client.SetOwner(7, nil)
 	audience, audienceRepo := newAssistantAudienceRegistry(t)
 	client.SetAudienceRegistry(audience)
@@ -419,7 +419,7 @@ func TestAssistantShellVisitorStartUsesPublicReadOnlyPath(t *testing.T) {
 }
 
 func TestAssistantShellPublicStartTracksLiveRelayAvailabilityWithoutA2Session(t *testing.T) {
-	client := NewAssistantClient(1, "hash", "token", zap.NewNop())
+	client := NewAssistantClient(1, "hash", "token", logging.Nop())
 	client.SetOwner(7, nil)
 	relay := &publicStartRelayState{}
 	client.SetRelayIngress(relay)
@@ -448,7 +448,7 @@ func TestAssistantShellPublicStartTracksLiveRelayAvailabilityWithoutA2Session(t 
 }
 
 func TestAssistantShellUnavailableUsesStaticRecoveryResponse(t *testing.T) {
-	client := NewAssistantClient(1, "hash", "token", zap.NewNop())
+	client := NewAssistantClient(1, "hash", "token", logging.Nop())
 	client.SetOwner(7, nil)
 	public := &publicStartInteraction{}
 	if err := client.dispatchStart(&command.Context{

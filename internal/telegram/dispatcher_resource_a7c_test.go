@@ -11,9 +11,9 @@ import (
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/core"
 	"github.com/inipew/goultroid/internal/idempotency"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/taskengine"
 	"github.com/inipew/goultroid/internal/tasks"
-	"go.uber.org/zap"
 )
 
 // A7-C exercises the production Dispatcher and single shared TaskEngine.
@@ -44,7 +44,7 @@ func TestA7CMixedObserverBurstIsolatedFromSecurityAndCallbackClaims(t *testing.T
 	}
 	defer shutdown()
 
-	d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1001, nil), nil, zap.NewNop())
+	d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1001, nil), nil, logging.Nop())
 	d.SetTasks(engine)
 	native := &callbackNativeStub{handled: true}
 	answers := newCallbackRecordingService()

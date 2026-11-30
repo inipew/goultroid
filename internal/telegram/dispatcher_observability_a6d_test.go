@@ -9,6 +9,7 @@ import (
 
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/core"
+	"github.com/inipew/goultroid/internal/logging/zaplog"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest/observer"
 )
@@ -50,7 +51,7 @@ func TestA6DDecisionAdmissionFailureIsPrivateAndRetainsPolicy(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			logger, observed := observer.New(zap.DebugLevel)
-			d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, zap.New(logger))
+			d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, zaplog.Wrap(zap.New(logger)))
 			failure := errors.New("TaskEngine admission: " + secret)
 			client := &decisionPolicyTaskClient{submitErr: failure}
 			if tc.wait {
@@ -75,7 +76,7 @@ func TestA6DDecisionAdmissionFailureIsPrivateAndRetainsPolicy(t *testing.T) {
 func TestA6DObserverAdmissionFailureIsPrivateAndNonBlocking(t *testing.T) {
 	const secret = "private-observer-task-token"
 	logger, observed := observer.New(zap.DebugLevel)
-	d := NewDispatcher(core.NewRouter("."), nil, nil, zap.New(logger))
+	d := NewDispatcher(core.NewRouter("."), nil, nil, zaplog.Wrap(zap.New(logger)))
 	d.SetTasks(&decisionPolicyTaskClient{submitErr: errors.New("observer rejected: " + secret)})
 	handler, envelope, msg := decisionPolicyFixture(PriorityObservability, func(context.Context, *core.MessageEnvelope) error {
 		t.Fatal("rejected observer task must not execute")

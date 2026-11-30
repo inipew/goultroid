@@ -8,7 +8,7 @@ import (
 
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/core"
-	"go.uber.org/zap"
+	"github.com/inipew/goultroid/internal/logging"
 )
 
 const maxLatencySamples = 8192
@@ -29,7 +29,7 @@ func reportLatencyQuantiles(b *testing.B, samples []time.Duration) {
 }
 
 func BenchmarkDispatcherCallbackIngressObservation(b *testing.B) {
-	d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, zap.NewNop())
+	d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, logging.Nop())
 	svc := newCallbackRecordingService()
 	d.SetService(svc)
 	bus := core.NewEventBus()
@@ -71,7 +71,7 @@ func BenchmarkDispatcherCallbackIngressObservation(b *testing.B) {
 }
 
 func BenchmarkDispatcherDecisionIngressNoop(b *testing.B) {
-	d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, zap.NewNop())
+	d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, logging.Nop())
 	d.AddPrioritizedMessageHandler(PrioritySecurity, func(context.Context, tg.Entities, *tg.Message, bool, string) error {
 		return nil
 	})

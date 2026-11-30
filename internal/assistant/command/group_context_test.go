@@ -9,12 +9,12 @@ import (
 	"github.com/inipew/goultroid/internal/assistant/command"
 	"github.com/inipew/goultroid/internal/core"
 	"github.com/inipew/goultroid/internal/execution"
-	"go.uber.org/zap"
+	"github.com/inipew/goultroid/internal/logging"
 )
 
 func TestCommandRouter_AssistantGroupContextPreservesSupergroupAndTopic(t *testing.T) {
 	const ownerID int64 = 42
-	r := command.NewRouter(zap.NewNop())
+	r := command.NewRouter(logging.Nop())
 	r.SetOwner(ownerID, nil)
 
 	var got core.GroupExecutionContext
@@ -66,7 +66,7 @@ func TestCommandRouter_AssistantGroupContextPreservesSupergroupAndTopic(t *testi
 
 func TestCommandRouter_AssistantGroupOnlyRejectsBroadcastChannel(t *testing.T) {
 	called := false
-	r := command.NewRouter(zap.NewNop())
+	r := command.NewRouter(logging.Nop())
 	coreRouter := core.NewRouter(".")
 	if err := coreRouter.Register(core.Command{
 		Name:       "manager",
@@ -100,7 +100,7 @@ func TestCommandRouter_AssistantGroupOnlyRejectsBroadcastChannel(t *testing.T) {
 
 func TestCommandRouter_AssistantPrivateOnlyDoesNotLeakIntoGroup(t *testing.T) {
 	called := false
-	r := command.NewRouter(zap.NewNop())
+	r := command.NewRouter(logging.Nop())
 	coreRouter := core.NewRouter(".")
 	if err := coreRouter.Register(core.Command{
 		Name:        "privatecmd",
@@ -133,7 +133,7 @@ func TestCommandRouter_AssistantPrivateOnlyDoesNotLeakIntoGroup(t *testing.T) {
 
 func TestCommandRouter_AssistantGroupMutationFailsClosedBeforeP7G(t *testing.T) {
 	const ownerID int64 = 42
-	r := command.NewRouter(zap.NewNop())
+	r := command.NewRouter(logging.Nop())
 	r.SetOwner(ownerID, nil)
 	coreRouter := core.NewRouter(".")
 	if err := coreRouter.Register(core.Command{
@@ -187,7 +187,7 @@ func (s *commandGroupRoleResolverStub) ResolveGroupRoleFresh(_ context.Context, 
 
 func TestCommandRouter_GroupRoleResolverIsAvailableLazilyToCanonicalHandler(t *testing.T) {
 	roleResolver := &commandGroupRoleResolverStub{}
-	r := command.NewRouter(zap.NewNop())
+	r := command.NewRouter(logging.Nop())
 	r.SetGroupRoleResolver(roleResolver)
 
 	var resolved core.GroupRoleSnapshot
@@ -226,7 +226,7 @@ func TestCommandRouter_GroupRoleResolverIsAvailableLazilyToCanonicalHandler(t *t
 }
 
 func TestCommandRouter_P7JCarriesMediaAndSelfContextToHandler(t *testing.T) {
-	r := command.NewRouter(zap.NewNop())
+	r := command.NewRouter(logging.Nop())
 	var got *core.Context
 	coreRouter := core.NewRouter(".")
 	if err := coreRouter.Register(core.Command{

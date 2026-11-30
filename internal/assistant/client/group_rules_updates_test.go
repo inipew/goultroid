@@ -11,8 +11,8 @@ import (
 
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/core"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/tasks"
-	"go.uber.org/zap"
 )
 
 type p7iRuleIngressStub struct {
@@ -125,7 +125,7 @@ func TestP7IInactiveGroupStopsBeforeCacheResolverAndTask(t *testing.T) {
 	cacheCalls := 0
 
 	p7iDispatchMessage(t, UpdateHandlerDeps{
-		Logger:     zap.NewNop(),
+		Logger:     logging.Nop(),
 		GroupRules: rules,
 		Resolver:   resolver,
 		Tasks:      tasksClient,
@@ -157,7 +157,7 @@ func TestP7IInterestedGroupUsesOneOrderedTaskAndResolvesInsideTask(t *testing.T)
 	cacheCalls := 0
 
 	deps := UpdateHandlerDeps{
-		Logger:         zap.NewNop(),
+		Logger:         logging.Nop(),
 		GroupRules:     rules,
 		GroupRuleChats: classifier,
 		Resolver:       resolver,
@@ -242,7 +242,7 @@ func TestP7ISlashPrivateAndBroadcastDoNotEnterRulePlane(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			rules := &p7iRuleIngressStub{interested: true}
 			p7iDispatchMessage(t, UpdateHandlerDeps{
-				Logger:     zap.NewNop(),
+				Logger:     logging.Nop(),
 				GroupRules: rules,
 			}, tc.message, tc.chats, nil)
 			if rules.interestedCalls != 0 || rules.handleCalls != 0 {
@@ -272,7 +272,7 @@ func TestP7IActiveUnknownSupergroupDefersClassificationUntilTask(t *testing.T) {
 		Message: "active rule text",
 	}
 	p7iDispatchMessage(t, UpdateHandlerDeps{
-		Logger:         zap.NewNop(),
+		Logger:         logging.Nop(),
 		GroupRules:     rules,
 		GroupRuleChats: classifier,
 		Resolver:       resolver,
@@ -319,7 +319,7 @@ func TestP7IInactiveUnknownChannelStopsBeforeTaskAndResolver(t *testing.T) {
 	cacheCalls := 0
 
 	p7iDispatchMessage(t, UpdateHandlerDeps{
-		Logger:     zap.NewNop(),
+		Logger:     logging.Nop(),
 		GroupRules: rules,
 		Resolver:   resolver,
 		Tasks:      tasksClient,
@@ -350,7 +350,7 @@ func TestP7IKnownBroadcastStillFailsClosedBeforeInterest(t *testing.T) {
 	tasksClient := &p7iTaskClient{run: true}
 
 	p7iDispatchMessage(t, UpdateHandlerDeps{
-		Logger:     zap.NewNop(),
+		Logger:     logging.Nop(),
 		GroupRules: rules,
 		Resolver:   resolver,
 		Tasks:      tasksClient,
@@ -378,7 +378,7 @@ func TestP7IGlobalPrivilegedSenderStopsBeforeInterestCacheAndTask(t *testing.T) 
 	privilegedCalls := 0
 
 	p7iDispatchMessage(t, UpdateHandlerDeps{
-		Logger:     zap.NewNop(),
+		Logger:     logging.Nop(),
 		GroupRules: rules,
 		GlobalPrivileged: func(userID int64) bool {
 			privilegedCalls++
@@ -415,7 +415,7 @@ func TestP7JGroupRuleOrderingIsTopicScoped(t *testing.T) {
 	resolver := &groupServiceResolverStub{resolved: &tg.InputPeerChannel{ChannelID: 77, AccessHash: 99}}
 
 	p7iDispatchMessage(t, UpdateHandlerDeps{
-		Logger:         zap.NewNop(),
+		Logger:         logging.Nop(),
 		GroupRules:     rules,
 		Resolver:       resolver,
 		Tasks:          tasksClient,
@@ -454,7 +454,7 @@ func TestP7LGroupRuleAdmissionRejectionStopsBeforeExecution(t *testing.T) {
 	cacheCalls := 0
 
 	p7iDispatchMessage(t, UpdateHandlerDeps{
-		Logger:         zap.NewNop(),
+		Logger:         logging.Nop(),
 		GroupRules:     rules,
 		GroupRuleChats: classifier,
 		Resolver:       resolver,
@@ -489,7 +489,7 @@ func TestP7LHighCardinalityIrrelevantGroupsStayCold(t *testing.T) {
 
 	dispatcher := tg.NewUpdateDispatcher()
 	RegisterUpdateHandlers(&dispatcher, UpdateHandlerDeps{
-		Logger:         zap.NewNop(),
+		Logger:         logging.Nop(),
 		GroupRules:     rules,
 		GroupRuleChats: &p7iChatClassifierStub{},
 		Resolver:       resolver,
@@ -532,7 +532,7 @@ func BenchmarkP7LIrrelevantGroupMessageHotPath(b *testing.B) {
 
 	dispatcher := tg.NewUpdateDispatcher()
 	RegisterUpdateHandlers(&dispatcher, UpdateHandlerDeps{
-		Logger:         zap.NewNop(),
+		Logger:         logging.Nop(),
 		GroupRules:     rules,
 		GroupRuleChats: &p7iChatClassifierStub{},
 		Resolver:       resolver,
@@ -608,7 +608,7 @@ func TestP7LHighCardinalityColdTrafficDoesNotAmplifyIdleProcessState(t *testing.
 
 	dispatcher := tg.NewUpdateDispatcher()
 	RegisterUpdateHandlers(&dispatcher, UpdateHandlerDeps{
-		Logger:         zap.NewNop(),
+		Logger:         logging.Nop(),
 		GroupRules:     rules,
 		GroupRuleChats: &p7iChatClassifierStub{},
 		Resolver:       resolver,

@@ -11,6 +11,7 @@ import (
 
 	"github.com/inipew/goultroid/internal/core"
 	"github.com/inipew/goultroid/internal/execution"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/platform/filesystem"
 	"github.com/inipew/goultroid/internal/plugin"
 	"github.com/inipew/goultroid/internal/presentation/selfinline"
@@ -19,7 +20,6 @@ import (
 	"github.com/inipew/goultroid/internal/services/storage"
 	"github.com/inipew/goultroid/internal/settings"
 	"github.com/inipew/goultroid/internal/tasks"
-	"go.uber.org/zap"
 )
 
 const downloaderExecutionTimeout = 10 * time.Minute
@@ -35,7 +35,7 @@ type Plugin struct {
 	tasks                tasks.Client
 	renderer             selfinline.Renderer
 	settings             *settings.Service
-	logger               *zap.Logger
+	logger               logging.Logger
 	cookieSink           cookieIngestionSink
 	cookieStore          *youtubeCookieStore
 	removeCookieSnapshot func(string) error
@@ -81,19 +81,24 @@ func (p *Plugin) SetSettingsService(service *settings.Service) {
 }
 
 // SetLogger injects the structured logger used for probe observability.
-// If not set, a no-op logger is used.
-func (p *Plugin) SetLogger(logger *zap.Logger) {
-	if p != nil && logger != nil {
-		p.logger = logger
+// If not set or nil, a no-op logger is used.
+func (p *Plugin) SetLogger(logger logging.Logger) {
+	if p == nil {
+		return
 	}
+	if logger == nil {
+		p.logger = logging.Nop()
+		return
+	}
+	p.logger = logger
 }
 
 // getLogger returns the plugin logger, falling back to a no-op logger.
-func (p *Plugin) getLogger() *zap.Logger {
+func (p *Plugin) getLogger() logging.Logger {
 	if p != nil && p.logger != nil {
 		return p.logger
 	}
-	return zap.NewNop()
+	return logging.Nop()
 }
 
 // SetSelfInlineRenderer injects the canonical userbot -> own Assistant inline

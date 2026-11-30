@@ -10,9 +10,9 @@ import (
 
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/core"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/services/savedresponse"
 	"github.com/inipew/goultroid/internal/tasks"
-	"go.uber.org/zap"
 )
 
 type TargetType string
@@ -72,7 +72,7 @@ type BroadcastRequest struct {
 type Service struct {
 	svc       Sender
 	svcFunc   func() Sender
-	logger    *zap.Logger
+	logger    logging.Logger
 	tasks     tasks.Client
 	responses *savedresponse.Service
 	delivery  *savedresponse.ResponseDelivery
@@ -83,9 +83,9 @@ type Service struct {
 	mu     sync.Mutex
 }
 
-func NewService(svc any, logger *zap.Logger) *Service {
+func NewService(svc any, logger logging.Logger) *Service {
 	if logger == nil {
-		logger = zap.NewNop()
+		logger = logging.Nop()
 	}
 	s := &Service{logger: logger}
 	s.SetResponses(savedresponse.NewService(nil))
@@ -293,10 +293,18 @@ func (s *Service) Broadcast(ctx context.Context, req BroadcastRequest) (*Broadca
 			if errors.As(err, &rateErr) {
 				report.RateLimited++
 				s.logger.Info("broadcast target deferred by Telegram rate limit",
-					zap.Duration("retry_after", rateErr.RateLimitWait()),
+					logging.Component("broadcast"),
+					logging.Operation("send"),
+					logging.Event("broadcast_rate_limited"),
+					logging.Duration("retry_after", rateErr.RateLimitWait()),
 				)
 			} else if err != nil {
-				s.logger.Debug("broadcast message error", zap.Error(err))
+				s.logger.Debug("broadcast message error",
+					logging.Component("broadcast"),
+					logging.Operation("send"),
+					logging.Event("broadcast_message_error"),
+					logging.Error(err),
+				)
 			}
 		}
 		progress.Emit(report, time.Now(), false)

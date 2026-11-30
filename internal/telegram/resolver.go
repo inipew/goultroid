@@ -11,7 +11,7 @@ import (
 	"github.com/gotd/td/telegram/peers"
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/core"
-	"go.uber.org/zap"
+	"github.com/inipew/goultroid/internal/logging"
 	"golang.org/x/sync/singleflight"
 )
 
@@ -21,7 +21,7 @@ type Resolver struct {
 	storage         *PeerStorage
 	cache           *PeerCache
 	executor        *RPCExecutor
-	logger          *zap.Logger
+	logger          logging.Logger
 	group           singleflight.Group
 	networkSlots    chan struct{}
 	lifecycleCtx    context.Context
@@ -85,7 +85,7 @@ func NewResolver(api *tg.Client, peerManager *peers.Manager) *Resolver {
 }
 
 // SetLogger sets the logger for recording resolver warnings and diagnostics.
-func (r *Resolver) SetLogger(logger *zap.Logger) { r.logger = logger }
+func (r *Resolver) SetLogger(logger logging.Logger) { r.logger = logger }
 
 // Close cancels active underlying network resolutions.
 func (r *Resolver) Close() error {
@@ -289,10 +289,10 @@ func (r *Resolver) resolveUsernameUser(ctx context.Context, username string) (tg
 			}
 			if r.storage != nil {
 				if err := r.storage.Save(ctx, peers.Key{Prefix: "user", ID: user.ID}, peers.Value{AccessHash: user.AccessHash}); err != nil && r.logger != nil {
-					r.logger.Warn("failed to persist user peer to storage", zap.Int64("user_id", user.ID), zap.Error(err))
+					r.logger.Warn("failed to persist user peer to storage", logging.Int64("user_id", user.ID), logging.Error(err))
 				}
 				if err := r.storage.SaveEntity(ctx, "user", user.ID, user.Username, user.Phone, user.FirstName, user.LastName, ""); err != nil && r.logger != nil {
-					r.logger.Warn("failed to persist user entity to storage", zap.Int64("user_id", user.ID), zap.Error(err))
+					r.logger.Warn("failed to persist user entity to storage", logging.Int64("user_id", user.ID), logging.Error(err))
 				}
 			}
 			if r.cache != nil {
@@ -450,10 +450,10 @@ func (r *Resolver) resolveUsernameChat(ctx context.Context, username string) (tg
 			}
 			if r.storage != nil {
 				if err := r.storage.Save(ctx, peers.Key{Prefix: "channel", ID: chat.ID}, peers.Value{AccessHash: chat.AccessHash}); err != nil && r.logger != nil {
-					r.logger.Warn("failed to persist channel peer to storage", zap.Int64("channel_id", chat.ID), zap.Error(err))
+					r.logger.Warn("failed to persist channel peer to storage", logging.Int64("channel_id", chat.ID), logging.Error(err))
 				}
 				if err := r.storage.SaveEntity(ctx, "channel", chat.ID, chat.Username, "", "", "", chat.Title); err != nil && r.logger != nil {
-					r.logger.Warn("failed to persist channel entity to storage", zap.Int64("channel_id", chat.ID), zap.Error(err))
+					r.logger.Warn("failed to persist channel entity to storage", logging.Int64("channel_id", chat.ID), logging.Error(err))
 				}
 			}
 			if r.cache != nil {
@@ -464,10 +464,10 @@ func (r *Resolver) resolveUsernameChat(ctx context.Context, username string) (tg
 		case *tg.Chat:
 			if r.storage != nil {
 				if err := r.storage.Save(ctx, peers.Key{Prefix: "chat", ID: chat.ID}, peers.Value{AccessHash: 0}); err != nil && r.logger != nil {
-					r.logger.Warn("failed to persist chat peer to storage", zap.Int64("chat_id", chat.ID), zap.Error(err))
+					r.logger.Warn("failed to persist chat peer to storage", logging.Int64("chat_id", chat.ID), logging.Error(err))
 				}
 				if err := r.storage.SaveEntity(ctx, "chat", chat.ID, "", "", "", "", chat.Title); err != nil && r.logger != nil {
-					r.logger.Warn("failed to persist chat entity to storage", zap.Int64("chat_id", chat.ID), zap.Error(err))
+					r.logger.Warn("failed to persist chat entity to storage", logging.Int64("chat_id", chat.ID), logging.Error(err))
 				}
 			}
 			if r.cache != nil {

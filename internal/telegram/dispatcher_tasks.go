@@ -47,7 +47,7 @@ func (d *Dispatcher) submitInteractiveCommandWithAdmission(
 	cmd core.Command,
 	taskID string,
 	owner string,
-	correlationID string,
+	orderingKey string,
 	onAdmitted func() error,
 ) error {
 	client := d.taskClient()
@@ -69,7 +69,7 @@ func (d *Dispatcher) submitInteractiveCommandWithAdmission(
 		QuotaOwner:       tasks.OwnerID(owner),
 		Pool:             "interactive",
 		Class:            tasks.PriorityInteractive,
-		OrderingKey:      correlationID,
+		OrderingKey:      orderingKey,
 		ExecutionTimeout: cmd.Timeout,
 		Resources:        append([]tasks.ResourceRequirement(nil), cmd.Resources...),
 		Handler: func(taskCtx context.Context) error {

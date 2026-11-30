@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/inipew/goultroid/internal/core"
-	"go.uber.org/zap"
+	"github.com/inipew/goultroid/internal/logging"
 )
 
 func TestA6PMPermitEventRedactsReasonsAndTelegramErrors(t *testing.T) {
@@ -15,7 +15,7 @@ func TestA6PMPermitEventRedactsReasonsAndTelegramErrors(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer bus.Close()
-	svc := NewService(nil, nil, 1001, nil, zap.NewNop())
+	svc := NewService(nil, nil, 1001, nil, logging.Nop())
 	svc.SetEventBus(bus)
 
 	received := make(chan *core.PMPermitEvent, 4)

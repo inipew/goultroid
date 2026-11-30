@@ -8,6 +8,7 @@ import (
 
 	"github.com/inipew/goultroid/internal/assistant"
 	"github.com/inipew/goultroid/internal/config"
+	"github.com/inipew/goultroid/internal/logging/zaplog"
 	"github.com/inipew/goultroid/internal/telegram"
 	"go.uber.org/zap"
 )
@@ -41,7 +42,7 @@ func buildTelegramRuntime(cfg *config.Config, core *coreDependencies, logger *za
 		Router:       core.router,
 		Permissions:  core.perms,
 		Service:      nil,
-		Logger:       logger,
+		Logger:       zaplog.Wrap(logger),
 		EventBus:     core.eventBus,
 		Localizer:    core.localizer,
 		InlineEngine: core.inlineEngine,
@@ -57,14 +58,14 @@ func buildTelegramRuntime(cfg *config.Config, core *coreDependencies, logger *za
 		dispatcher.SetIdempotency(core.idempManager)
 	}
 
-	client, err := telegram.NewClient(cfg, dispatcher, core.db, logger)
+	client, err := telegram.NewClient(cfg, dispatcher, core.db, zaplog.Wrap(logger))
 	if err != nil {
 		return nil, fmt.Errorf("create telegram client: %w", err)
 	}
 
 	var assistantClient assistant.Client
 	if cfg.BotToken != "" {
-		app := assistant.NewApp(cfg.AppID, cfg.AppHash, cfg.BotToken, logger)
+		app := assistant.NewApp(cfg.AppID, cfg.AppHash, cfg.BotToken, zaplog.Wrap(logger))
 		if dc := readDCFromSession(cfg.SessionFile); dc > 0 {
 			logger.Info("assistant: configuring datacenter", zap.Int("dc", dc))
 			app.SetDC(dc)

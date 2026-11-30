@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"time"
 
-	"go.uber.org/zap"
+	"github.com/inipew/goultroid/internal/logging"
 )
 
 // CommandRateLimiter is the minimal dependency the core executor needs to
@@ -18,7 +18,7 @@ type CommandRateLimiter interface {
 }
 
 type CommandExecutor struct {
-	logger         *zap.Logger
+	logger         logging.Logger
 	cooldown       *CooldownTracker
 	defaultTimeout time.Duration
 	metrics        MetricsCollector
@@ -26,7 +26,10 @@ type CommandExecutor struct {
 	delayedActions DelayedActionScheduler
 }
 
-func NewCommandExecutor(logger *zap.Logger, cooldown *CooldownTracker, defaultTimeout time.Duration) *CommandExecutor {
+func NewCommandExecutor(logger logging.Logger, cooldown *CooldownTracker, defaultTimeout time.Duration) *CommandExecutor {
+	if logger == nil {
+		logger = logging.Nop()
+	}
 	if defaultTimeout <= 0 {
 		defaultTimeout = 30 * time.Second
 	}
@@ -155,11 +158,17 @@ func (e *CommandExecutor) execute(ctx *Context, cmd Command, source ExecutionSou
 			return err
 		}
 		if e.logger != nil {
+			cat, retryable := logging.ClassifyError(err)
 			e.logger.Error("command failed",
-				zap.String("correlation_id", ctx.CorrelationID),
-				zap.String("command", cmd.Name),
-				zap.String("source", source.String()),
-				zap.Error(err),
+				logging.Component("core"),
+				logging.Operation("execute"),
+				logging.Event("command_failed"),
+				logging.Correlation(ctx.CorrelationID),
+				logging.String("command", cmd.Name),
+				logging.String("source", source.String()),
+				logging.ErrorCategoryField(cat),
+				logging.Retryable(retryable),
+				logging.Error(err),
 			)
 		}
 	}

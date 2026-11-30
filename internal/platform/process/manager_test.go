@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/inipew/goultroid/internal/logging/zaplog"
 	"github.com/inipew/goultroid/internal/platform/audit"
 	"github.com/inipew/goultroid/internal/resource"
 	"go.uber.org/zap"
@@ -87,7 +88,7 @@ func TestProcessManager_TrackingFailurePreventsStart(t *testing.T) {
 func TestA6ProcessAuditNeverCapturesArgumentsOrOwnerText(t *testing.T) {
 	const secret = "pm-private-token-should-not-appear"
 	logCore, observed := observer.New(zap.InfoLevel)
-	auditor := audit.NewService(zap.New(logCore), 4)
+	auditor := audit.NewService(zaplog.Wrap(zap.New(logCore)), 4)
 	mgr := NewManager([]string{"echo"}, 2048, nil)
 	mgr.SetAuditor(auditor)
 	_, _, _ = mgr.Execute(context.Background(), secret, "echo", secret, "--token="+secret)

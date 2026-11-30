@@ -9,9 +9,9 @@ import (
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/core"
 	"github.com/inipew/goultroid/internal/database"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/plugin"
 	userlogsvc "github.com/inipew/goultroid/internal/services/userlog"
-	"go.uber.org/zap"
 )
 
 type a6UserLogBlockingSender struct {
@@ -34,7 +34,7 @@ func TestA6UserLogFullQueueShutdownCancelsDeliveryWithoutDrainingRPCs(t *testing
 	}
 	defer db.Close()
 	sender := &a6UserLogBlockingSender{started: make(chan struct{})}
-	svc := userlogsvc.NewService(userlogsvc.NewSQLiteRepository(db), sender, zap.NewNop())
+	svc := userlogsvc.NewService(userlogsvc.NewSQLiteRepository(db), sender, logging.Nop())
 	if err := svc.SetLogChat(context.Background(), 777); err != nil {
 		t.Fatal(err)
 	}

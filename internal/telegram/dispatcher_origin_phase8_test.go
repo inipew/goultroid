@@ -6,13 +6,13 @@ import (
 
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/core"
-	"go.uber.org/zap"
+	"github.com/inipew/goultroid/internal/logging"
 )
 
 func TestPhase8DispatcherAutomationOriginIsPeerScoped(t *testing.T) {
 	service := NewService(nil)
 	service.recordBotSent(&tg.InputPeerUser{UserID: 42, AccessHash: 111}, 77)
-	d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1001, nil), service, zap.NewNop())
+	d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1001, nil), service, logging.Nop())
 	var origins []core.ExecutionSource
 	d.AddPrioritizedCanonicalMessageHandlerWithRouting(PrioritySecurity, core.MessageHookRouting{Lane: core.MessageHookDecision}, func(ctx context.Context, _ *core.MessageEnvelope) error {
 		decision := core.GetMessageDecision(ctx)

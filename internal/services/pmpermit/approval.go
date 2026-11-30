@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/gotd/td/tg"
-	"go.uber.org/zap"
+	"github.com/inipew/goultroid/internal/logging"
 )
 
 // ErrResolvedApprovalPeer prevents legacy approval from claiming success
@@ -51,7 +51,7 @@ func (s *Service) ApproveWithPeer(ctx context.Context, peer tg.InputPeerClass, u
 	}
 
 	if err := s.repo.ResetPMWarn(ctx, userID); err != nil {
-		s.logger.Warn("failed to reset pm warn count", zap.Int64("user_id", userID), zap.Error(err))
+		s.logger.Warn("failed to reset pm warn count", logging.Int64("user_id", userID), logging.Error(err))
 	}
 	entry := approvalCacheEntry{}
 	if exp != nil {
@@ -61,17 +61,17 @@ func (s *Service) ApproveWithPeer(ctx context.Context, peer tg.InputPeerClass, u
 
 	ids, idsErr := s.getWarnIDs(ctx, userID)
 	if idsErr != nil {
-		s.logger.Warn("failed to load PM warning IDs for approval cleanup", zap.Int64("user_id", userID), zap.Error(idsErr))
+		s.logger.Warn("failed to load PM warning IDs for approval cleanup", logging.Int64("user_id", userID), logging.Error(idsErr))
 	}
 	if len(ids) > 0 {
 		if svc := s.getService(); svc != nil {
 			if err := svc.DeleteMessage(ctx, peer, ids); err != nil {
-				s.logger.Warn("failed to delete warning messages on approve", zap.Int64("user_id", userID), zap.Error(err))
+				s.logger.Warn("failed to delete warning messages on approve", logging.Int64("user_id", userID), logging.Error(err))
 			}
 		}
 	}
 	if err := s.clearWarnIDs(ctx, userID); err != nil {
-		s.logger.Warn("failed to clear PM warning IDs after approval", zap.Int64("user_id", userID), zap.Error(err))
+		s.logger.Warn("failed to clear PM warning IDs after approval", logging.Int64("user_id", userID), logging.Error(err))
 	}
 	s.publishEvent("approve", userID, "", 0, reason, true, "")
 	return nil

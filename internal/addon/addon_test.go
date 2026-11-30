@@ -7,7 +7,7 @@ import (
 
 	"github.com/inipew/goultroid/internal/addon"
 	"github.com/inipew/goultroid/internal/database"
-	"go.uber.org/zap"
+	"github.com/inipew/goultroid/internal/logging"
 )
 
 func setupTestDB(t *testing.T) *database.DB {
@@ -140,7 +140,7 @@ func TestManager_Lifecycle(t *testing.T) {
 	db := setupTestDB(t)
 	repo := addon.NewSQLiteRepository(db)
 	gate := addon.NewCapabilityGate()
-	mgr := addon.NewManager(repo, gate, "1.5.0", zap.NewNop())
+	mgr := addon.NewManager(repo, gate, "1.5.0", logging.Nop())
 	ctx := context.Background()
 
 	manifestContent := `
@@ -221,7 +221,7 @@ func TestManager_ShutdownState(t *testing.T) {
 	db := setupTestDB(t)
 	repo := addon.NewSQLiteRepository(db)
 	gate := addon.NewCapabilityGate()
-	mgr := addon.NewManager(repo, gate, "1.5.0", zap.NewNop())
+	mgr := addon.NewManager(repo, gate, "1.5.0", logging.Nop())
 	ctx := context.Background()
 
 	if err := mgr.ShutdownRuntimes(); err != nil {
@@ -240,7 +240,7 @@ func TestManager_ShutdownState(t *testing.T) {
 }
 
 func TestManager_RuntimeCallRequiresCapability(t *testing.T) {
-	mgr := addon.NewManager(nil, addon.NewCapabilityGate(), "1.5.0", zap.NewNop())
+	mgr := addon.NewManager(nil, addon.NewCapabilityGate(), "1.5.0", logging.Nop())
 	_, err := mgr.CallRuntimeWithCapability(context.Background(), "untrusted", addon.CapProcessExecute, "exec", nil)
 	if !errors.Is(err, addon.ErrUnauthorizedCapability) {
 		t.Fatalf("CallRuntimeWithCapability() error = %v, want ErrUnauthorizedCapability", err)
@@ -327,7 +327,7 @@ func TestManager_PersistsRuntimeContractAcrossReload(t *testing.T) {
 	db := setupTestDB(t)
 	repo := addon.NewSQLiteRepository(db)
 	gate := addon.NewCapabilityGate()
-	mgr := addon.NewManager(repo, gate, "1.5.0", zap.NewNop())
+	mgr := addon.NewManager(repo, gate, "1.5.0", logging.Nop())
 	ctx := context.Background()
 
 	raw := []byte(`
@@ -350,7 +350,7 @@ capabilities: [telegram.read]
 		t.Fatalf("persisted contract=%+v", contract)
 	}
 
-	reloaded := addon.NewManager(repo, addon.NewCapabilityGate(), "1.5.0", zap.NewNop())
+	reloaded := addon.NewManager(repo, addon.NewCapabilityGate(), "1.5.0", logging.Nop())
 	if err := reloaded.LoadInstalled(ctx); err != nil {
 		t.Fatal(err)
 	}

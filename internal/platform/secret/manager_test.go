@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/inipew/goultroid/internal/logging/zaplog"
 	"github.com/inipew/goultroid/internal/platform/audit"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest/observer"
@@ -62,7 +63,7 @@ func TestSecretManager_Auditor(t *testing.T) {
 func TestA6SecretAuditDoesNotRetainRedactedCredentialFragments(t *testing.T) {
 	const secretValue = "private-secret-credential-value"
 	coreLogger, observed := observer.New(zap.InfoLevel)
-	auditor := audit.NewService(zap.New(coreLogger), 5)
+	auditor := audit.NewService(zaplog.Wrap(zap.New(coreLogger)), 5)
 	manager := NewManager(nil)
 	manager.SetAuditor(auditor)
 	manager.Set("BOT_TOKEN", secretValue)

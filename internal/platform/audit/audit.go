@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/inipew/goultroid/internal/core"
-	"go.uber.org/zap"
+	"github.com/inipew/goultroid/internal/logging"
 )
 
 // AuditEvent represents a logged high-impact or security action.
@@ -64,7 +64,7 @@ type Auditor interface {
 
 // Service implements Auditor using a structured logger and an in-memory ring buffer.
 type Service struct {
-	logger  *zap.Logger
+	logger  logging.Logger
 	mu      sync.RWMutex
 	buffer  []AuditEvent
 	maxSize int
@@ -72,9 +72,9 @@ type Service struct {
 }
 
 // NewService creates a new Audit Service with a structured logger and ring buffer.
-func NewService(logger *zap.Logger, ringBufferSize int) *Service {
+func NewService(logger logging.Logger, ringBufferSize int) *Service {
 	if logger == nil {
-		logger = zap.NewNop()
+		logger = logging.Nop()
 	}
 	if ringBufferSize <= 0 {
 		ringBufferSize = 100
@@ -115,14 +115,34 @@ func (s *Service) Record(ctx context.Context, event AuditEvent) error {
 	s.buffer = append(s.buffer, event)
 	s.mu.Unlock()
 
-	s.logger.Info("audit event",
-		zap.String("audit_id", event.ID),
-		zap.String("action", event.Action),
-		zap.Int64("actor_id", event.ActorID),
-		zap.String("target", event.Target),
-		zap.String("correlation_id", event.CorrelationID),
-		zap.Any("details", event.Details),
-	)
+	logFields := []logging.Field{
+		logging.Component("audit"),
+		logging.Operation("record"),
+		logging.Event("audit_recorded"),
+		logging.String("audit_id", event.ID),
+		logging.String("action", event.Action),
+		logging.Int64("actor_id", event.ActorID),
+		logging.String("target", event.Target),
+		logging.String("correlation_id", event.CorrelationID),
+	}
+	for _, key := range []string{"found", "secret_present", "owner_present", "arg_count"} {
+		val, ok := event.Details[key]
+		if !ok {
+			continue
+		}
+		logKey := key
+		if key == "secret_present" {
+			// Avoid sensitive-key redactor matching "secret" on a boolean presence flag.
+			logKey = "value_present"
+		}
+		switch v := val.(type) {
+		case bool:
+			logFields = append(logFields, logging.Bool(logKey, v))
+		case int:
+			logFields = append(logFields, logging.Int(logKey, v))
+		}
+	}
+	s.logger.Info("audit event", logFields...)
 
 	return nil
 }

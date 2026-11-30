@@ -6,7 +6,8 @@ import (
 	"fmt"
 	"time"
 
-	"go.uber.org/zap"
+	"github.com/inipew/goultroid/internal/logging"
+	"github.com/inipew/goultroid/internal/logging/zaplog"
 )
 
 const transportJoinTimeout = 5 * time.Second
@@ -84,7 +85,7 @@ func (a *App) runLifecycle(ctx context.Context) error {
 		// before Run returns; otherwise DB workers/schedulers would outlive App.
 		shutdownErr := a.Shutdown(context.Background())
 		if transportErr != nil && !errors.Is(transportErr, context.Canceled) {
-			a.logger.Error("telegram transport exited", zap.Error(transportErr))
+			a.logTransportExit(transportErr)
 			return errors.Join(transportErr, shutdownErr)
 		}
 		return shutdownErr
@@ -94,4 +95,14 @@ func (a *App) runLifecycle(ctx context.Context) error {
 		// performs an unbounded receive after the caller has cancelled.
 		return a.Shutdown(context.Background())
 	}
+}
+
+func (a *App) logTransportExit(transportErr error) {
+	var opLogger logging.Logger
+	if a.opLogger != nil {
+		opLogger = a.opLogger
+	} else {
+		opLogger = zaplog.Wrap(a.logger)
+	}
+	opLogger.Error("telegram transport exited", logging.Error(transportErr))
 }

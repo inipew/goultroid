@@ -13,10 +13,10 @@ import (
 	"github.com/inipew/goultroid/internal/execution"
 	"github.com/inipew/goultroid/internal/feature"
 	rootinteraction "github.com/inipew/goultroid/internal/interaction"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/presentation"
 	"github.com/inipew/goultroid/internal/tasks"
 	"github.com/inipew/goultroid/internal/ui"
-	"go.uber.org/zap"
 )
 
 type mockInlineHandler struct {
@@ -158,7 +158,7 @@ func TestEngine_PreparedOwnedQueryRejectsStaleGeneration(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RegisterOwned() error = %v", err)
 	}
-	engine := NewEngine(reg, zap.NewNop())
+	engine := NewEngine(reg, logging.Nop())
 	prepared, err := engine.Prepare("prepared value")
 	if err != nil {
 		t.Fatalf("Prepare() error = %v", err)
@@ -233,7 +233,7 @@ func TestEngine_TypedFeatureActionsCompileToA2AndClaimInlineTarget(t *testing.T)
 		t.Fatalf("RegisterOwned() error = %v", err)
 	}
 
-	engine := NewEngine(registry, zap.NewNop())
+	engine := NewEngine(registry, logging.Nop())
 	engine.SetFeatureCatalog(catalog)
 	engine.SetInteractionRuntime(sessions)
 	prepared, err := engine.Prepare("typed")
@@ -341,7 +341,7 @@ func TestEngine_TypedActionRequiresInlineSurfaceDeclaration(t *testing.T) {
 		t.Fatalf("RegisterOwned() error = %v", err)
 	}
 
-	engine := NewEngine(registry, zap.NewNop())
+	engine := NewEngine(registry, logging.Nop())
 	engine.SetFeatureCatalog(catalog)
 	engine.SetInteractionRuntime(sessions)
 	prepared, err := engine.Prepare("surface")
@@ -411,7 +411,7 @@ func TestEngine_TypedActionAnswerFailureCancelsCreatedSession(t *testing.T) {
 		t.Fatalf("RegisterOwned() error = %v", err)
 	}
 
-	engine := NewEngine(registry, zap.NewNop())
+	engine := NewEngine(registry, logging.Nop())
 	engine.SetFeatureCatalog(catalog)
 	engine.SetInteractionRuntime(sessions)
 	prepared, err := engine.Prepare("answerfail")
@@ -464,7 +464,7 @@ func TestEngine_FeatureOwnedInlineRejectsRawCallbackData(t *testing.T) {
 	if _, err := registry.RegisterOwned("inline-raw", "lookup", scope, handler, 0); err != nil {
 		t.Fatalf("RegisterOwned() error = %v", err)
 	}
-	engine := NewEngine(registry, zap.NewNop())
+	engine := NewEngine(registry, logging.Nop())
 	prepared, err := engine.Prepare("raw")
 	if err != nil {
 		t.Fatalf("Prepare() error = %v", err)
@@ -549,7 +549,7 @@ func TestEngine_Execute(t *testing.T) {
 	}
 	_ = reg.Register(handler)
 
-	engine := NewEngine(reg, zap.NewNop())
+	engine := NewEngine(reg, logging.Nop())
 	svc := &recordingInlineService{}
 
 	ctx := context.Background()
@@ -665,7 +665,7 @@ func TestEngine_AccessPolicy(t *testing.T) {
 	_ = reg.Register(hOwner)
 
 	perms := core.NewPermissions(1111, []int64{2222}) // owner=1111, sudo=2222
-	engine := NewEngine(reg, zap.NewNop())
+	engine := NewEngine(reg, logging.Nop())
 	engine.SetPermissions(perms)
 	svc := &recordingInlineService{}
 	ctx := context.Background()
@@ -701,7 +701,7 @@ func TestEngine_NativePagination(t *testing.T) {
 	}
 	_ = reg.Register(hPaging)
 
-	engine := NewEngine(reg, zap.NewNop())
+	engine := NewEngine(reg, logging.Nop())
 	svc := &recordingInlineService{}
 	ctx := context.Background()
 
@@ -729,7 +729,7 @@ func TestEngine_PanicRecovery(t *testing.T) {
 	reg := NewRegistry()
 	_ = reg.Register(&panickingInlineHandler{})
 
-	engine := NewEngine(reg, zap.NewNop())
+	engine := NewEngine(reg, logging.Nop())
 	svc := &recordingInlineService{}
 	ctx := context.Background()
 
@@ -754,7 +754,7 @@ func TestEngine_AccessPolicy_AllowedChats_FailClosed(t *testing.T) {
 	_ = reg.Register(hChatSpecific)
 
 	perms := core.NewPermissions(1111, nil)
-	engine := NewEngine(reg, zap.NewNop())
+	engine := NewEngine(reg, logging.Nop())
 	engine.SetPermissions(perms)
 	svc := &recordingInlineService{}
 	ctx := context.Background()
@@ -780,7 +780,7 @@ func TestEngine_AccessPolicy_AllowedChatTypes(t *testing.T) {
 	}
 	_ = reg.Register(hPMOnly)
 
-	engine := NewEngine(reg, zap.NewNop())
+	engine := NewEngine(reg, logging.Nop())
 	svc := &recordingInlineService{}
 	ctx := context.Background()
 
@@ -838,7 +838,7 @@ func TestEngine_Cache_CallbackButtons_AutoDowngradeToPerUser(t *testing.T) {
 	}
 	_ = reg.Register(hInteractive)
 
-	engine := NewEngine(reg, zap.NewNop())
+	engine := NewEngine(reg, logging.Nop())
 	svc := &recordingInlineService{}
 	ctx := context.Background()
 
@@ -894,7 +894,7 @@ func TestEngine_HardCap_Max50Results(t *testing.T) {
 	}
 	_ = reg.Register(hMany)
 
-	engine := NewEngine(reg, zap.NewNop())
+	engine := NewEngine(reg, logging.Nop())
 	engine.SetPaginator(NewPaginator(50))
 	svc := &recordingInlineService{}
 	ctx := context.Background()
@@ -939,7 +939,7 @@ func TestEngine_Response_SwitchPM_And_SwitchWebView(t *testing.T) {
 	}
 	_ = reg.Register(hSwitch)
 
-	engine := NewEngine(reg, zap.NewNop())
+	engine := NewEngine(reg, logging.Nop())
 	svc := &recordingInlineService{}
 	ctx := context.Background()
 
@@ -979,7 +979,7 @@ func TestEngine_Response_GalleryAndPrivate(t *testing.T) {
 	}
 	_ = reg.Register(hGallery)
 
-	engine := NewEngine(reg, zap.NewNop())
+	engine := NewEngine(reg, logging.Nop())
 	svc := &recordingInlineService{}
 	ctx := context.Background()
 
@@ -1078,7 +1078,7 @@ func TestEngine_DynamicSourceResolvesBetweenExplicitAndCatchAll(t *testing.T) {
 		resources: []tasks.ResourceRequirement{{Name: "media", Amount: 1}},
 		result:    InlineResult{ID: "saved-1", Type: ResultArticle, Title: "Saved", Text: "saved response"},
 	}
-	engine := NewEngine(registry, zap.NewNop())
+	engine := NewEngine(registry, logging.Nop())
 	engine.SetDynamicSource(dynamic)
 
 	help, err := engine.PrepareContext(context.Background(), "help topic")
@@ -1142,7 +1142,7 @@ func TestEngine_DynamicLocalMediaPreparedAndFinalized(t *testing.T) {
 			},
 		},
 	}
-	engine := NewEngine(registry, zap.NewNop())
+	engine := NewEngine(registry, logging.Nop())
 	engine.SetDynamicSource(dynamic)
 	prepared, err := engine.PrepareContext(context.Background(), "photo")
 	if err != nil {

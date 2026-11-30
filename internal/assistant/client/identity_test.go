@@ -6,11 +6,11 @@ import (
 	"testing"
 
 	"github.com/gotd/td/tg"
-	"go.uber.org/zap"
+	"github.com/inipew/goultroid/internal/logging"
 )
 
 func TestAssistantClientUsernameRequiresCurrentRunningIdentity(t *testing.T) {
-	c := NewAssistantClient(1234, "hash", "token", zap.NewNop())
+	c := NewAssistantClient(1234, "hash", "token", logging.Nop())
 	c.mu.Lock()
 	c.self = &tg.User{ID: 99, Username: "assistant_bot"}
 	c.mu.Unlock()
@@ -36,7 +36,7 @@ func TestAssistantClientUsernameRequiresCurrentRunningIdentity(t *testing.T) {
 }
 
 func TestAssistantClientWaitReadyRejectsStaleClosedReadySignal(t *testing.T) {
-	c := NewAssistantClient(1234, "hash", "token", zap.NewNop())
+	c := NewAssistantClient(1234, "hash", "token", logging.Nop())
 	ready := make(chan struct{})
 	close(ready)
 	done := make(chan struct{})
@@ -53,7 +53,7 @@ func TestAssistantClientWaitReadyRejectsStaleClosedReadySignal(t *testing.T) {
 }
 
 func TestAssistantClientWaitReadyReturnsCurrentFailure(t *testing.T) {
-	c := NewAssistantClient(1234, "hash", "token", zap.NewNop())
+	c := NewAssistantClient(1234, "hash", "token", logging.Nop())
 	want := errors.New("assistant transport failed")
 	ready := make(chan struct{})
 	close(ready)
@@ -69,7 +69,7 @@ func TestAssistantClientWaitReadyReturnsCurrentFailure(t *testing.T) {
 }
 
 func TestAssistantClientWaitReadyRunningRequiresCurrentIdentity(t *testing.T) {
-	c := NewAssistantClient(1234, "hash", "token", zap.NewNop())
+	c := NewAssistantClient(1234, "hash", "token", logging.Nop())
 	c.lifecycle.SetState(StateRunning)
 	if err := c.WaitReady(context.Background()); !errors.Is(err, ErrNotReady) {
 		t.Fatalf("WaitReady(running without identity) error=%v, want %v", err, ErrNotReady)
@@ -97,7 +97,7 @@ func TestAssistantInlineCapabilityUsesBotInlinePlaceholderPresence(t *testing.T)
 }
 
 func TestAssistantClientInlineUsernameFailsClosedUntilInlineModeEnabled(t *testing.T) {
-	c := NewAssistantClient(1234, "hash", "token", zap.NewNop())
+	c := NewAssistantClient(1234, "hash", "token", logging.Nop())
 	user := &tg.User{Username: "assistant_bot"}
 	c.mu.Lock()
 	c.self = user

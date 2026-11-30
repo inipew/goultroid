@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/inipew/goultroid/internal/core"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/services/moderation"
-	"go.uber.org/zap"
 )
 
 type p7iWarningRepo struct {
@@ -71,7 +71,7 @@ func (r *p7iWarningRoleResolver) ResolveGroupRoleFresh(
 
 func TestP7IWarningTargetPromotionBeforePersistenceIsProtected(t *testing.T) {
 	repo := &p7iWarningRepo{}
-	moderator := moderation.NewService(repo, nil, zap.NewNop())
+	moderator := moderation.NewService(repo, nil, logging.Nop())
 	plugin := New(moderator)
 
 	svc := &mockService{}

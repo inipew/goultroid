@@ -12,6 +12,7 @@ import (
 
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/core"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/platform/filesystem"
 	broadcastSvc "github.com/inipew/goultroid/internal/services/broadcast"
 	"github.com/inipew/goultroid/internal/services/savedresponse"
@@ -19,7 +20,6 @@ import (
 	"github.com/inipew/goultroid/internal/taskengine"
 	"github.com/inipew/goultroid/internal/tasks"
 	"github.com/inipew/goultroid/plugins/broadcast"
-	"go.uber.org/zap"
 )
 
 type mockTelegram struct {
@@ -87,7 +87,7 @@ func newBroadcastPluginRuntime(t *testing.T, telegram core.TelegramServicer) (*b
 		defer cancel()
 		_ = engine.Stop(stopCtx)
 	})
-	svc := broadcastSvc.NewService(telegram, zap.NewNop())
+	svc := broadcastSvc.NewService(telegram, logging.Nop())
 	svc.SetTasks(engine)
 	return svc, engine
 }
@@ -150,7 +150,7 @@ func TestBroadcastPlugin(t *testing.T) {
 
 func TestBroadcastPlugin_EmptyArgs(t *testing.T) {
 	mockTG := &mockTelegram{}
-	svc := broadcastSvc.NewService(mockTG, zap.NewNop())
+	svc := broadcastSvc.NewService(mockTG, logging.Nop())
 	p := broadcast.New(svc)
 
 	cmds := p.Commands()

@@ -15,10 +15,10 @@ import (
 	"github.com/inipew/goultroid/internal/config"
 	"github.com/inipew/goultroid/internal/core"
 	"github.com/inipew/goultroid/internal/execution"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/scheduler"
 	"github.com/inipew/goultroid/internal/tasks"
 	"github.com/inipew/goultroid/internal/telegram"
-	"go.uber.org/zap"
 )
 
 type gateTicket struct {
@@ -188,7 +188,7 @@ func TestCommandResourceTaskEngineGate_AllBuiltinCommands(t *testing.T) {
 		Router:      app.router,
 		Permissions: perms,
 		Service:     tgSvc,
-		Logger:      zap.NewNop(),
+		Logger:      logging.Nop(),
 		Tasks:       client,
 	}
 	disp, err := telegram.NewDispatcherWithDeps(dispDeps)
@@ -198,7 +198,7 @@ func TestCommandResourceTaskEngineGate_AllBuiltinCommands(t *testing.T) {
 	disp.SetSelfID(1001)
 
 	// 2. Assistant surface router
-	asstRouter := asstcmd.NewRouter(zap.NewNop())
+	asstRouter := asstcmd.NewRouter(logging.Nop())
 	asstRouter.SetCoreRouter(app.router)
 	asstRouter.SetOwner(1001, func() []int64 { return []int64{1001} })
 	asstRouter.SetTasks(client)
@@ -206,7 +206,7 @@ func TestCommandResourceTaskEngineGate_AllBuiltinCommands(t *testing.T) {
 	// 3. Scheduled action handler
 	schedHandler := scheduledActionHandler{
 		router:   app.router,
-		executor: core.NewCommandExecutor(zap.NewNop(), core.NewCooldownTracker(), 30*time.Second),
+		executor: core.NewCommandExecutor(logging.Nop(), core.NewCooldownTracker(), 30*time.Second),
 		perms:    perms,
 		service: func() core.TelegramCapabilities {
 			return core.TelegramCapabilitiesFrom(tgSvc)
@@ -371,7 +371,7 @@ func TestCommandResourceTaskEngineGate_HandlerRunsStrictlyInsideTaskEngine(t *te
 		Router:      testRouter,
 		Permissions: perms,
 		Service:     tgSvc,
-		Logger:      zap.NewNop(),
+		Logger:      logging.Nop(),
 		Tasks:       client,
 	})
 	if err != nil {
@@ -379,14 +379,14 @@ func TestCommandResourceTaskEngineGate_HandlerRunsStrictlyInsideTaskEngine(t *te
 	}
 	disp.SetSelfID(1001)
 
-	asstRouter := asstcmd.NewRouter(zap.NewNop())
+	asstRouter := asstcmd.NewRouter(logging.Nop())
 	asstRouter.SetCoreRouter(testRouter)
 	asstRouter.SetOwner(1001, func() []int64 { return []int64{1001} })
 	asstRouter.SetTasks(client)
 
 	schedHandler := scheduledActionHandler{
 		router:   testRouter,
-		executor: core.NewCommandExecutor(zap.NewNop(), core.NewCooldownTracker(), 30*time.Second),
+		executor: core.NewCommandExecutor(logging.Nop(), core.NewCooldownTracker(), 30*time.Second),
 		perms:    perms,
 		service: func() core.TelegramCapabilities {
 			return core.TelegramCapabilitiesFrom(tgSvc)

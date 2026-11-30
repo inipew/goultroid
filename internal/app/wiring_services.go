@@ -11,6 +11,8 @@ import (
 	"github.com/inipew/goultroid/internal/assistant/groupevents"
 	"github.com/inipew/goultroid/internal/config"
 	corepkg "github.com/inipew/goultroid/internal/core"
+	"github.com/inipew/goultroid/internal/logging"
+	"github.com/inipew/goultroid/internal/logging/zaplog"
 	"github.com/inipew/goultroid/internal/scheduler"
 	broadcastSvc "github.com/inipew/goultroid/internal/services/broadcast"
 	"github.com/inipew/goultroid/internal/services/download"
@@ -29,6 +31,7 @@ import (
 )
 
 func buildDomainServices(cfg *config.Config, core *coreDependencies, tg *telegramRuntime, logger *zap.Logger) (*domainServices, error) {
+	opLogger := zaplog.Wrap(logger)
 	startTime := time.Now()
 
 	settingsRegistry := settings.NewRegistry()
@@ -66,7 +69,7 @@ func buildDomainServices(cfg *config.Config, core *coreDependencies, tg *telegra
 	groupEvents := groupevents.New(groupState, core.eventBus)
 
 	schedRepo := scheduler.NewSQLiteRepository(core.db.DB)
-	schedEngine := scheduler.NewEngine(schedRepo, logger)
+	schedEngine := scheduler.NewEngine(schedRepo, zaplog.Wrap(logger).Named("scheduler"))
 	schedEngine.SetPrivilegedChecker(core.perms)
 	if core.jobsManager != nil {
 		actionHandler := scheduledActionHandler{
@@ -94,7 +97,7 @@ func buildDomainServices(cfg *config.Config, core *coreDependencies, tg *telegra
 	fileStorage, err := storage.NewFileStorage(storageDir, 10*1024*1024*1024)
 	var appStorage storage.Storage = fileStorage
 	if err != nil {
-		logger.Warn("failed to initialize persistent file storage, falling back to memory", zap.Error(err))
+		opLogger.Warn("failed to initialize persistent file storage, falling back to memory", logging.Error(err))
 		appStorage = storage.NewMemoryStorage()
 	}
 
@@ -120,7 +123,7 @@ func buildDomainServices(cfg *config.Config, core *coreDependencies, tg *telegra
 			tg.dispatcher.PeerService(),
 			tg.dispatcher.OriginTracker(),
 		)
-	}, cfg.OwnerID, core.perms, logger)
+	}, cfg.OwnerID, core.perms, zaplog.Wrap(logger))
 	pmpermitService.SetEventBus(core.eventBus)
 
 	// P6-C activates relay only when an Assistant bot exists. The service itself
@@ -139,7 +142,7 @@ func buildDomainServices(cfg *config.Config, core *coreDependencies, tg *telegra
 			tg.dispatcher.MessageService(),
 			tg.dispatcher.MediaService(),
 		)
-	}, logger)
+	}, zaplog.Wrap(logger))
 	if core.taskEngine != nil {
 		broadcastService.SetTasks(core.taskEngine)
 	}
@@ -149,16 +152,16 @@ func buildDomainServices(cfg *config.Config, core *coreDependencies, tg *telegra
 			return nil
 		}
 		return tg.dispatcher.MessageService()
-	}, logger)
+	}, zaplog.Wrap(logger))
 
 	addonGate := addon.NewCapabilityGate()
 	addonRepo := addon.NewSQLiteRepository(core.db)
-	addonManager := addon.NewManager(addonRepo, addonGate, "1.0.0", logger)
+	addonManager := addon.NewManager(addonRepo, addonGate, "1.0.0", zaplog.Wrap(logger))
 	addonCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	err = addonManager.LoadInstalled(addonCtx)
 	cancel()
 	if err != nil {
-		logger.Warn("failed to load installed addons", zap.Error(err))
+		opLogger.Warn("failed to load installed addons", logging.Error(err))
 	}
 
 	return &domainServices{

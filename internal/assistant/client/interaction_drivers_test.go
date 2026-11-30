@@ -11,10 +11,10 @@ import (
 	"github.com/inipew/goultroid/internal/feature"
 	rootinteraction "github.com/inipew/goultroid/internal/interaction"
 	"github.com/inipew/goultroid/internal/interaction/orchestration"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/plugin"
 	"github.com/inipew/goultroid/internal/presentation"
 	presentationtelegram "github.com/inipew/goultroid/internal/presentation/telegram"
-	"go.uber.org/zap"
 )
 
 const (
@@ -118,7 +118,7 @@ func TestRefreshInteractionBindingsTracksPluginGeneration(t *testing.T) {
 		t.Fatalf("orchestration.New() error = %v", err)
 	}
 
-	client := NewAssistantClient(1, "hash", "token", zap.NewNop())
+	client := NewAssistantClient(1, "hash", "token", logging.Nop())
 	client.SetOwner(7, nil)
 	client.SetInteractionDrivers([]assistantinteraction.FeatureDriver{driver})
 	client.SetInteractionFoundation(manager.FeatureCatalog(), manager.InteractionRuntime(), manager.ActionDispatcher())

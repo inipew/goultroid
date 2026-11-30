@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/inipew/goultroid/internal/idempotency"
-	"go.uber.org/zap"
+	"github.com/inipew/goultroid/internal/logging"
 )
 
 const (
@@ -34,9 +34,12 @@ func (d *Dispatcher) acceptCommandClaim(ctx context.Context, command string, cla
 	defer cancel()
 	if err := claim.claim.Accept(claimCtx, commandIdempotencyTTL); err != nil {
 		d.logger.Error("dispatcher: command idempotency accept failed after task admission",
-			zap.String("key", claim.key),
-			zap.String("command", command),
-			zap.Error(err),
+			logging.Component("telegram"),
+			logging.Operation("command"),
+			logging.Event("command_idempotency_accept_failed"),
+			logging.String("key", claim.key),
+			logging.String("command", command),
+			logging.Error(err),
 		)
 		return err
 	}
@@ -51,9 +54,12 @@ func (d *Dispatcher) releaseCommandClaim(ctx context.Context, command string, cl
 	defer cancel()
 	if err := claim.claim.Release(claimCtx); err != nil {
 		d.logger.Error("dispatcher: command idempotency release failed before task admission",
-			zap.String("key", claim.key),
-			zap.String("command", command),
-			zap.Error(err),
+			logging.Component("telegram"),
+			logging.Operation("command"),
+			logging.Event("command_idempotency_release_failed"),
+			logging.String("key", claim.key),
+			logging.String("command", command),
+			logging.Error(err),
 		)
 	}
 }

@@ -20,8 +20,8 @@ import (
 	"github.com/gotd/td/tg"
 	assistentrpc "github.com/inipew/goultroid/internal/assistant/rpc"
 	"github.com/inipew/goultroid/internal/core"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/presentation"
-	"go.uber.org/zap"
 )
 
 // PeerReResolver refreshes a peer access hash upon encountering ACCESS_HASH_INVALID.
@@ -38,7 +38,7 @@ type MediaUploader interface {
 // ClientInteraction implements MessageInteraction using MTProto TelegramAPI.
 type ClientInteraction struct {
 	api        TelegramAPI
-	logger     *zap.Logger
+	logger     logging.Logger
 	reResolver PeerReResolver
 	metrics    core.MetricsCollector
 	sender     *message.Sender
@@ -57,9 +57,9 @@ type durableMediaAPI interface {
 var _ MessageInteraction = (*ClientInteraction)(nil)
 
 // NewClientInteraction creates an interaction engine backed by a Telegram API instance.
-func NewClientInteraction(api TelegramAPI, logger *zap.Logger) *ClientInteraction {
+func NewClientInteraction(api TelegramAPI, logger logging.Logger) *ClientInteraction {
 	if logger == nil {
-		logger = zap.NewNop()
+		logger = logging.Nop()
 	}
 	ci := &ClientInteraction{
 		api:      api,
@@ -225,7 +225,12 @@ func (c *ClientInteraction) Answer(ctx context.Context, queryID int64, text stri
 	if err != nil {
 		classified := ClassifyRPCError(err)
 		if errors.Is(classified, ErrCallbackExpired) {
-			c.logger.Debug("callback answer skipped: query already expired", zap.Int64("query_id", queryID))
+			c.logger.Debug("callback answer skipped: query already expired",
+				logging.Component("assistant"),
+				logging.Operation("interaction"),
+				logging.Event("callback_answer_expired"),
+				logging.Int64("query_id", queryID),
+			)
 			return nil
 		}
 		retErr = fmt.Errorf("assistant answer callback query: %w", classified)
@@ -271,7 +276,10 @@ func (c *ClientInteraction) Edit(ctx context.Context, target MessageTarget, text
 		}
 		if errors.Is(classified, ErrAccessHashStale) && c.reResolver != nil && attempt < MaxPeerRecoveryAttempts {
 			c.logger.Warn("assistant: access hash stale during edit, invalidating and re-resolving",
-				zap.Int("msg_id", target.MessageID()),
+				logging.Component("assistant"),
+				logging.Operation("interaction"),
+				logging.Event("access_hash_stale_edit"),
+				logging.Int("msg_id", target.MessageID()),
 			)
 			c.reResolver.InvalidatePeer(req.Peer)
 			if newPeer, rerr := c.reResolver.ReResolve(ctx, req.Peer); rerr == nil && newPeer != nil {
@@ -309,7 +317,10 @@ func (c *ClientInteraction) EditMarkup(ctx context.Context, target MessageTarget
 		}
 		if errors.Is(classified, ErrAccessHashStale) && c.reResolver != nil && attempt < MaxPeerRecoveryAttempts {
 			c.logger.Warn("assistant: access hash stale during edit markup, invalidating and re-resolving",
-				zap.Int("msg_id", target.MessageID()),
+				logging.Component("assistant"),
+				logging.Operation("interaction"),
+				logging.Event("access_hash_stale_edit_markup"),
+				logging.Int("msg_id", target.MessageID()),
 			)
 			c.reResolver.InvalidatePeer(req.Peer)
 			if newPeer, rerr := c.reResolver.ReResolve(ctx, req.Peer); rerr == nil && newPeer != nil {
@@ -358,13 +369,19 @@ func (c *ClientInteraction) Delete(ctx context.Context, target MessageTarget) (r
 		classified := ClassifyRPCError(rpcErr)
 		if errors.Is(classified, ErrMessageAlreadyDeleted) {
 			c.logger.Debug("assistant delete: message already absent, treating as success",
-				zap.Int("msg_id", target.MessageID()),
+				logging.Component("assistant"),
+				logging.Operation("interaction"),
+				logging.Event("delete_already_absent"),
+				logging.Int("msg_id", target.MessageID()),
 			)
 			return nil
 		}
 		if errors.Is(classified, ErrAccessHashStale) && c.reResolver != nil && attempt < MaxPeerRecoveryAttempts {
 			c.logger.Warn("assistant: access hash stale during delete, invalidating and re-resolving",
-				zap.Int("msg_id", target.MessageID()),
+				logging.Component("assistant"),
+				logging.Operation("interaction"),
+				logging.Event("access_hash_stale_delete"),
+				logging.Int("msg_id", target.MessageID()),
 			)
 			c.reResolver.InvalidatePeer(currentPeer)
 			if newPeer, rerr := c.reResolver.ReResolve(ctx, currentPeer); rerr == nil && newPeer != nil {
@@ -412,7 +429,10 @@ func (c *ClientInteraction) GetMessage(ctx context.Context, target MessageTarget
 			classified := ClassifyRPCError(rpcErr)
 			if errors.Is(classified, ErrAccessHashStale) && c.reResolver != nil && attempt < MaxPeerRecoveryAttempts {
 				c.logger.Warn("assistant: access hash stale during get message, invalidating and re-resolving",
-					zap.Int("msg_id", target.MessageID()),
+					logging.Component("assistant"),
+					logging.Operation("interaction"),
+					logging.Event("access_hash_stale_get"),
+					logging.Int("msg_id", target.MessageID()),
 				)
 				c.reResolver.InvalidatePeer(currentPeer)
 				if newPeer, rerr := c.reResolver.ReResolve(ctx, currentPeer); rerr == nil && newPeer != nil {

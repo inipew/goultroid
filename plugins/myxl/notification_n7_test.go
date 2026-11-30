@@ -15,6 +15,7 @@ import (
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/core"
 	"github.com/inipew/goultroid/internal/jobs"
+	"github.com/inipew/goultroid/internal/logging/zaplog"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 	"go.uber.org/zap/zaptest/observer"
@@ -90,7 +91,7 @@ func TestN7_ObservabilityCountersLogsAndRedaction(t *testing.T) {
 	_, _, _, _, _, p := initMyXLPluginWithJobs(t, dbPath, "")
 
 	coreObs, logs := observer.New(zap.InfoLevel)
-	p.SetLogger(zap.New(coreObs))
+	p.SetLogger(zaplog.Wrap(zap.New(coreObs)))
 
 	sendSvc := &routingTestMessageServicer{
 		errByPeerFn: func(peer tg.InputPeerClass) error {

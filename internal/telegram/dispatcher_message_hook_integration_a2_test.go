@@ -6,8 +6,8 @@ import (
 
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/core"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/tasks"
-	"go.uber.org/zap"
 )
 
 type a2CaptureTaskClient struct {
@@ -21,7 +21,7 @@ func (c *a2CaptureTaskClient) Submit(ctx context.Context, spec tasks.WorkSpec) (
 }
 
 func TestA2DispatcherUsesIsolatedOrderingDomains(t *testing.T) {
-	dispatcher := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, zap.NewNop())
+	dispatcher := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, logging.Nop())
 	client := &a2CaptureTaskClient{decisionPolicyTaskClient: decisionPolicyTaskClient{run: true}}
 	dispatcher.SetTasks(client)
 

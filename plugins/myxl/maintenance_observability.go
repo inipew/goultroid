@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/inipew/goultroid/internal/core"
-	"go.uber.org/zap"
+	"github.com/inipew/goultroid/internal/logging"
 )
 
 const maintenanceNotifyTimeout = 5 * time.Second
@@ -52,25 +52,28 @@ type maintenanceCounters struct {
 	notificationsInvalid   atomic.Int64
 }
 
-// SetLogger configures the structured zap logger for MyXL lifecycle events.
-func (p *Plugin) SetLogger(l *zap.Logger) {
+// SetLogger configures the structured logger for MyXL lifecycle events.
+func (p *Plugin) SetLogger(l logging.Logger) {
 	if p == nil {
 		return
+	}
+	if l == nil {
+		l = logging.Nop()
 	}
 	p.maintMu.Lock()
 	p.logger = l
 	p.maintMu.Unlock()
 }
 
-func (p *Plugin) getLogger() *zap.Logger {
+func (p *Plugin) getLogger() logging.Logger {
 	if p == nil {
-		return zap.NewNop()
+		return logging.Nop()
 	}
 	p.maintMu.RLock()
 	l := p.logger
 	p.maintMu.RUnlock()
 	if l == nil {
-		return zap.NewNop()
+		return logging.Nop()
 	}
 	return l
 }
@@ -149,9 +152,12 @@ func primaryErrorClass(outcomes []AccountMaintenanceOutcome) string {
 
 func (p *Plugin) logMaintenanceStarted(triggerSource string) {
 	p.getLogger().Info("myxl token maintenance started",
-		zap.String("plugin", "myxl"),
-		zap.String("job_id", maintenanceJobID),
-		zap.String("trigger_source", triggerSource),
+		logging.Component("myxl"),
+		logging.Operation("token_maintenance"),
+		logging.Event("maintenance_started"),
+		logging.String("plugin", "myxl"),
+		logging.String("job_id", maintenanceJobID),
+		logging.String("trigger_source", triggerSource),
 	)
 }
 
@@ -159,10 +165,13 @@ func (p *Plugin) logMaintenanceFinished(summary *MaintenanceRunSummary, outcomes
 	logger := p.getLogger()
 	if summary == nil {
 		logger.Error("myxl token maintenance failed before summary",
-			zap.String("plugin", "myxl"),
-			zap.String("job_id", maintenanceJobID),
-			zap.String("outcome", "failed"),
-			zap.String("error_class", "internal_error"),
+			logging.Component("myxl"),
+			logging.Operation("token_maintenance"),
+			logging.Event("maintenance_failed"),
+			logging.String("plugin", "myxl"),
+			logging.String("job_id", maintenanceJobID),
+			logging.String("outcome", "failed"),
+			logging.String("error_class", "internal_error"),
 		)
 		return
 	}
@@ -176,18 +185,21 @@ func (p *Plugin) logMaintenanceFinished(summary *MaintenanceRunSummary, outcomes
 		errClass = string(StatusPersistenceError)
 	}
 
-	fields := []zap.Field{
-		zap.String("plugin", "myxl"),
-		zap.String("job_id", maintenanceJobID),
-		zap.Int64("run_id", summary.ID),
-		zap.Duration("duration", summary.Duration),
-		zap.Int("account_count", summary.TotalAccounts),
-		zap.Int("processed_count", summary.RefreshedCount+summary.FailedCount),
-		zap.Int("success_count", summary.RefreshedCount),
-		zap.Int("failure_count", summary.FailedCount),
-		zap.Int("skipped_count", summary.SkippedCount+summary.AlreadyFreshCount),
-		zap.String("outcome", outcome),
-		zap.String("error_class", errClass),
+	fields := []logging.Field{
+		logging.Component("myxl"),
+		logging.Operation("token_maintenance"),
+		logging.Event("maintenance_finished"),
+		logging.String("plugin", "myxl"),
+		logging.String("job_id", maintenanceJobID),
+		logging.Int64("run_id", summary.ID),
+		logging.Duration("duration", summary.Duration),
+		logging.Int("account_count", summary.TotalAccounts),
+		logging.Int("processed_count", summary.RefreshedCount+summary.FailedCount),
+		logging.Int("success_count", summary.RefreshedCount),
+		logging.Int("failure_count", summary.FailedCount),
+		logging.Int("skipped_count", summary.SkippedCount+summary.AlreadyFreshCount),
+		logging.String("outcome", outcome),
+		logging.String("error_class", errClass),
 	}
 
 	switch {
@@ -220,14 +232,17 @@ func (p *Plugin) maybeNotifyDestinations(parentCtx context.Context, cfg TokenMai
 			p.maintDiag.notificationsSkipped.Add(int64(disabledCount))
 		}
 		p.getLogger().Info("myxl token maintenance notification skipped",
-			zap.String("plugin", "myxl"),
-			zap.String("job_id", maintenanceJobID),
-			zap.Int64("run_id", summary.ID),
-			zap.String("event_type", string(event)),
-			zap.Bool("fallback_owner", false),
-			zap.Int("destination_count", len(cfg.Destinations)),
-			zap.Int("skipped_count", disabledCount),
-			zap.String("notification_status", "skipped"),
+			logging.Component("myxl"),
+			logging.Operation("token_maintenance_notify"),
+			logging.Event("maintenance_notify_skipped"),
+			logging.String("plugin", "myxl"),
+			logging.String("job_id", maintenanceJobID),
+			logging.Int64("run_id", summary.ID),
+			logging.String("event_type", string(event)),
+			logging.Bool("fallback_owner", false),
+			logging.Int("destination_count", len(cfg.Destinations)),
+			logging.Int("skipped_count", disabledCount),
+			logging.String("notification_status", "skipped"),
 		)
 		return
 	}
@@ -276,31 +291,34 @@ func (p *Plugin) maybeNotifyDestinations(parentCtx context.Context, cfg TokenMai
 		p.maintDiag.notificationsSkipped.Add(int64(totalSkipped))
 	}
 
-	fields := []zap.Field{
-		zap.String("plugin", "myxl"),
-		zap.String("job_id", maintenanceJobID),
-		zap.Int64("run_id", summary.ID),
-		zap.String("event_type", string(event)),
-		zap.Bool("fallback_owner", len(cfg.Destinations) == 0),
-		zap.Int("destination_count", batchRes.Total+disabledCount),
-		zap.Int("sent_count", batchRes.Sent),
-		zap.Int("failure_count", batchRes.Failed),
-		zap.Int("invalid_count", batchRes.InvalidDest),
-		zap.Int("skipped_count", totalSkipped),
-		zap.Duration("duration", batchRes.Duration),
+	fields := []logging.Field{
+		logging.Component("myxl"),
+		logging.Operation("token_maintenance_notify"),
+		logging.Event("maintenance_notify_finished"),
+		logging.String("plugin", "myxl"),
+		logging.String("job_id", maintenanceJobID),
+		logging.Int64("run_id", summary.ID),
+		logging.String("event_type", string(event)),
+		logging.Bool("fallback_owner", len(cfg.Destinations) == 0),
+		logging.Int("destination_count", batchRes.Total+disabledCount),
+		logging.Int("sent_count", batchRes.Sent),
+		logging.Int("failure_count", batchRes.Failed),
+		logging.Int("invalid_count", batchRes.InvalidDest),
+		logging.Int("skipped_count", totalSkipped),
+		logging.Duration("duration", batchRes.Duration),
 	}
 	switch {
 	case batchRes.Sent > 0 && (batchRes.Failed > 0 || batchRes.InvalidDest > 0):
-		fields = append(fields, zap.String("notification_status", "partial_failure"))
+		fields = append(fields, logging.String("notification_status", "partial_failure"))
 		p.getLogger().Warn("myxl token maintenance notification partially failed", fields...)
 	case batchRes.Failed > 0 || batchRes.InvalidDest > 0:
-		fields = append(fields, zap.String("notification_status", "failed"))
+		fields = append(fields, logging.String("notification_status", "failed"))
 		p.getLogger().Warn("myxl token maintenance notification failed", fields...)
 	case batchRes.Sent == 0 && totalSkipped > 0:
-		fields = append(fields, zap.String("notification_status", "skipped"))
+		fields = append(fields, logging.String("notification_status", "skipped"))
 		p.getLogger().Info("myxl token maintenance notification skipped", fields...)
 	default:
-		fields = append(fields, zap.String("notification_status", "sent"))
+		fields = append(fields, logging.String("notification_status", "sent"))
 		p.getLogger().Info("myxl token maintenance notification sent", fields...)
 	}
 }

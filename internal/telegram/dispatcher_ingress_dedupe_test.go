@@ -9,7 +9,7 @@ import (
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/core"
 	"github.com/inipew/goultroid/internal/idempotency"
-	"go.uber.org/zap"
+	"github.com/inipew/goultroid/internal/logging"
 )
 
 type countingIdempotencyRepository struct {
@@ -46,7 +46,7 @@ func (r *countingIdempotencyRepository) Size(context.Context, time.Time) (int, e
 
 func TestDispatcher_PlainMessageSkipsDurableIdempotency(t *testing.T) {
 	repo := &countingIdempotencyRepository{}
-	d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, zap.NewNop())
+	d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, logging.Nop())
 	d.SetIdempotency(idempotency.NewManager(time.Minute, repo))
 
 	var calls atomic.Int32
@@ -79,7 +79,7 @@ func TestDispatcher_PlainMessageSkipsDurableIdempotency(t *testing.T) {
 
 func TestDispatcher_UnknownCommandSkipsDurableIdempotency(t *testing.T) {
 	repo := &countingIdempotencyRepository{}
-	d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, zap.NewNop())
+	d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, logging.Nop())
 	d.SetIdempotency(idempotency.NewManager(time.Minute, repo))
 
 	msg := &tg.Message{ID: 102, PeerID: &tg.PeerChat{ChatID: 7}, Message: ".notregistered"}
@@ -105,7 +105,7 @@ func TestDispatcher_SuppressedCommandSkipsDurableIdempotency(t *testing.T) {
 		t.Fatalf("register command: %v", err)
 	}
 
-	d := NewDispatcher(router, core.NewPermissions(1, nil), nil, zap.NewNop())
+	d := NewDispatcher(router, core.NewPermissions(1, nil), nil, logging.Nop())
 	d.SetIdempotency(idempotency.NewManager(time.Minute, repo))
 	d.AddPrioritizedMessageHandler(PrioritySecurity, func(context.Context, tg.Entities, *tg.Message, bool, string) error {
 		return core.ErrInterceptHandled

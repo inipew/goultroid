@@ -16,12 +16,12 @@ import (
 	"github.com/inipew/goultroid/internal/feature"
 	rootinteraction "github.com/inipew/goultroid/internal/interaction"
 	"github.com/inipew/goultroid/internal/interaction/orchestration"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/presentation"
 	presentationtelegram "github.com/inipew/goultroid/internal/presentation/telegram"
 	"github.com/inipew/goultroid/internal/services/pmrelay"
 	"github.com/inipew/goultroid/internal/settings"
 	"github.com/inipew/goultroid/internal/tasks"
-	"go.uber.org/zap"
 )
 
 var (
@@ -51,7 +51,11 @@ func (c *AssistantClient) dispatchStart(ctx *command.Context) error {
 	if !shouldUseStartRecovery(err) {
 		return err
 	}
-	c.logger.Debug("assistant: using static /start recovery response")
+	c.logger.Debug("assistant: using static /start recovery response",
+		logging.Component("assistant"),
+		logging.Operation("start"),
+		logging.Event("static_start_recovery"),
+	)
 	err = command.NewUnavailableStartHandler()(ctx)
 	if err == nil && ctx != nil {
 		c.touchAudience(ctx.Ctx, ctx.SenderID, pmrelay.AudienceSourceStart)
@@ -73,15 +77,22 @@ func (c *AssistantClient) dispatchDeepLink(cmdCtx *command.Context, rawToken str
 	taskClient := c.tasks
 	c.mu.RUnlock()
 	if router == nil || taskClient == nil {
-		c.logger.Warn("assistant: deep-link runtime unavailable")
+		c.logger.Warn("assistant: deep-link runtime unavailable",
+			logging.Component("assistant"),
+			logging.Operation("deep_link"),
+			logging.Event("deep_link_runtime_unavailable"),
+		)
 		return replyDeepLinkUnavailable(cmdCtx)
 	}
 
 	prepared, err := router.Prepare(cmdCtx.Ctx, rawToken, cmdCtx.SenderID)
 	if err != nil {
 		c.logger.Debug("assistant: deep-link rejected",
-			zap.Int64("sender_id", cmdCtx.SenderID),
-			zap.Error(err),
+			logging.Component("assistant"),
+			logging.Operation("deep_link"),
+			logging.Event("deep_link_rejected"),
+			logging.Int64("sender_id", cmdCtx.SenderID),
+			logging.Error(err),
 		)
 		return replyDeepLinkUnavailable(cmdCtx)
 	}
@@ -136,8 +147,11 @@ func (c *AssistantClient) dispatchDeepLink(cmdCtx *command.Context, rawToken str
 	})
 	if err != nil {
 		c.logger.Warn("assistant: deep-link admission rejected",
-			zap.Int64("sender_id", cmdCtx.SenderID),
-			zap.Error(err),
+			logging.Component("assistant"),
+			logging.Operation("deep_link"),
+			logging.Event("deep_link_admission_rejected"),
+			logging.Int64("sender_id", cmdCtx.SenderID),
+			logging.Error(err),
 		)
 		return replyDeepLinkUnavailable(cmdCtx)
 	}
@@ -151,10 +165,16 @@ func (c *AssistantClient) dispatchDeepLink(cmdCtx *command.Context, rawToken str
 		c.touchAudience(cmdCtx.Ctx, cmdCtx.SenderID, pmrelay.AudienceSourceDeepLink)
 		return nil
 	}
-	if result.Failure.Message != "" {
+	if result.Failure.Code != "" || result.Failure.Message != "" {
 		c.logger.Warn("assistant: deep-link execution failed",
-			zap.Int64("sender_id", cmdCtx.SenderID),
-			zap.String("failure", result.Failure.Message),
+			logging.Component("assistant"),
+			logging.Operation("deep_link"),
+			logging.Event("deep_link_execution_failed"),
+			logging.Correlation(logging.CorrelationID(cmdCtx.Ctx)),
+			logging.String("task_id", string(ticket.TaskID())),
+			logging.String("outcome", string(result.Outcome)),
+			logging.String("failure_code", result.Failure.Code),
+			logging.Int64("sender_id", cmdCtx.SenderID),
 		)
 	}
 	return replyDeepLinkUnavailable(cmdCtx)
@@ -876,12 +896,15 @@ func (c *AssistantClient) handleShellSettingTextInput(ctx *orchestration.Context
 		}
 		recoveryErr := c.rearmShellSettingInput(ctx, *def, "Save failed. Send the value again to retry.")
 		if recoveryErr == nil {
-			fields := []zap.Field{
-				zap.String("namespace", def.Namespace),
-				zap.String("key", def.Key),
+			fields := []logging.Field{
+				logging.Component("assistant"),
+				logging.Operation("settings"),
+				logging.Event("setting_persistence_failed_rearmed"),
+				logging.String("namespace", def.Namespace),
+				logging.String("key", def.Key),
 			}
 			if !def.Sensitive {
-				fields = append(fields, zap.Error(err))
+				fields = append(fields, logging.Error(err))
 			}
 			c.logger.Warn("assistant: setting text persistence failed; input re-armed", fields...)
 			return nil

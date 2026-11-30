@@ -11,9 +11,9 @@ import (
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/assistant/interaction"
 	"github.com/inipew/goultroid/internal/core"
+	"github.com/inipew/goultroid/internal/logging"
 	inlineservice "github.com/inipew/goultroid/internal/services/inline"
 	"github.com/inipew/goultroid/internal/tasks"
-	"go.uber.org/zap"
 )
 
 type mockInteraction struct {
@@ -252,10 +252,10 @@ func TestCallbackServicers_FailClosed(t *testing.T) {
 func TestUpdateHandlers_CallbackSpinnerProtection(t *testing.T) {
 	dispatcher := tg.NewUpdateDispatcher()
 	api := &mockTelegramAPI{}
-	clientInter := interaction.NewClientInteraction(api, zap.NewNop())
+	clientInter := interaction.NewClientInteraction(api, logging.Nop())
 	isShutdown := false
 	RegisterUpdateHandlers(&dispatcher, UpdateHandlerDeps{
-		Logger: zap.NewNop(), IsShuttingDown: func() bool { return isShutdown },
+		Logger: logging.Nop(), IsShuttingDown: func() bool { return isShutdown },
 		Interaction:     clientInter,
 		CallbackDeduper: newCallbackQueryDeduper(),
 	})
@@ -381,12 +381,12 @@ func TestCallbackQueryDeduper_ConcurrentDuplicateStormAdmitsOnce(t *testing.T) {
 func TestUpdateHandlers_A2DuplicateBypassesTransportRateLimit(t *testing.T) {
 	dispatcher := tg.NewUpdateDispatcher()
 	api := &mockTelegramAPI{}
-	clientInter := interaction.NewClientInteraction(api, zap.NewNop())
+	clientInter := interaction.NewClientInteraction(api, logging.Nop())
 	transportLimiter := &countingAssistantRateLimiter{allow: true}
 	deduper := newCallbackQueryDeduper()
 
 	RegisterUpdateHandlers(&dispatcher, UpdateHandlerDeps{
-		Logger:          zap.NewNop(),
+		Logger:          logging.Nop(),
 		RateLimiter:     transportLimiter,
 		Interaction:     clientInter,
 		CallbackDeduper: deduper,

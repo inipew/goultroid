@@ -46,9 +46,7 @@ func (m ModuleType) Register(ctx context.Context, rt *module.Runtime) error {
 		}
 		return &runtimeTelegramService{MessageServicer: messages, BotOriginTracker: origin}
 	})
-	if rt.Logger != nil {
-		p.SetLogger(rt.Logger)
-	}
+	p.SetLogger(rt.LoggerOrNop())
 	if rt.Resolver != nil {
 		p.SetResolver(rt.Resolver)
 	}

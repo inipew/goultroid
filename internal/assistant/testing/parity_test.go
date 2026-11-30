@@ -9,7 +9,7 @@ import (
 	"github.com/inipew/goultroid/internal/assistant/command"
 	"github.com/inipew/goultroid/internal/core"
 	"github.com/inipew/goultroid/internal/execution"
-	"go.uber.org/zap"
+	"github.com/inipew/goultroid/internal/logging"
 )
 
 func TestParity_SingleCommandMultipleSurfaces(t *testing.T) {
@@ -36,7 +36,7 @@ func TestParity_SingleCommandMultipleSurfaces(t *testing.T) {
 	}
 
 	// 1. Execute on Assistant Surface
-	asstRouter := command.NewRouter(zap.NewNop())
+	asstRouter := command.NewRouter(logging.Nop())
 	asstRouter.SetCoreRouter(coreRouter)
 
 	fakeAsst := NewFakeInteraction()
@@ -54,7 +54,7 @@ func TestParity_SingleCommandMultipleSurfaces(t *testing.T) {
 	}
 
 	// 2. Execute on Userbot Surface via core.CommandExecutor
-	executor := core.NewCommandExecutor(zap.NewNop(), core.NewCooldownTracker(), 0)
+	executor := core.NewCommandExecutor(logging.Nop(), core.NewCooldownTracker(), 0)
 	userbotCmd, exists := coreRouter.Find("uniping")
 	if !exists {
 		t.Fatalf("uniping not found in core router")
@@ -90,7 +90,7 @@ func TestParity_SurfaceFiltering(t *testing.T) {
 		},
 	})
 
-	asstRouter := command.NewRouter(zap.NewNop())
+	asstRouter := command.NewRouter(logging.Nop())
 	asstRouter.SetCoreRouter(coreRouter)
 
 	fakeAsst := NewFakeInteraction()
@@ -117,7 +117,7 @@ func TestParity_PermissionFailClosed_OwnerZero(t *testing.T) {
 		},
 	})
 
-	asstRouter := command.NewRouter(zap.NewNop())
+	asstRouter := command.NewRouter(logging.Nop())
 	asstRouter.SetCoreRouter(coreRouter)
 	// ownerID is 0 (unconfigured)
 	asstRouter.SetOwner(0, nil)

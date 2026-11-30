@@ -8,9 +8,9 @@ import (
 
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/core"
+	"github.com/inipew/goultroid/internal/logging"
 	pmpermitSvc "github.com/inipew/goultroid/internal/services/pmpermit"
 	"github.com/inipew/goultroid/plugins/pmpermit"
-	"go.uber.org/zap"
 )
 
 func TestPMPermitMissingAccessHashPreservesAuthoritativeApproval(t *testing.T) {
@@ -42,7 +42,7 @@ func TestPMPermitMissingAccessHashPreservesAuthoritativeApproval(t *testing.T) {
 				}
 			}
 			transport := &mockTelegram{}
-			svc := pmpermitSvc.NewService(repo, transport, 1001, core.NewPermissions(1001, nil), zap.NewNop())
+			svc := pmpermitSvc.NewService(repo, transport, 1001, core.NewPermissions(1001, nil), logging.Nop())
 			plugin := pmpermit.New(svc)
 			// A partial/min Telegram user has no usable access hash, and no resolver is available.
 			msg := &tg.Message{ID: 19, PeerID: &tg.PeerUser{UserID: userID}, FromID: &tg.PeerUser{UserID: userID}, Message: "hello"}
@@ -78,7 +78,7 @@ func TestPMPermitApprovedMissingHashDoesNotTrustMismatchedSender(t *testing.T) {
 	if err := repo.SetPMStatus(ctx, 2002, pmpermitSvc.StatusApproved, "test setup", nil); err != nil {
 		t.Fatal(err)
 	}
-	svc := pmpermitSvc.NewService(repo, &mockTelegram{}, 1001, core.NewPermissions(1001, nil), zap.NewNop())
+	svc := pmpermitSvc.NewService(repo, &mockTelegram{}, 1001, core.NewPermissions(1001, nil), logging.Nop())
 	plugin := pmpermit.New(svc)
 	message := &tg.Message{ID: 20, PeerID: &tg.PeerUser{UserID: 2002}, FromID: &tg.PeerUser{UserID: 3003}, Message: "spoofed"}
 	if err := handleMessageEvent(plugin, ctx, tg.Entities{}, message, false, ""); !errors.Is(err, core.ErrInterceptHandled) {
@@ -87,7 +87,7 @@ func TestPMPermitApprovedMissingHashDoesNotTrustMismatchedSender(t *testing.T) {
 }
 
 func TestPMPermitMissingHashRepositoryUnavailableFailsClosed(t *testing.T) {
-	svc := pmpermitSvc.NewService(nil, &mockTelegram{}, 1001, core.NewPermissions(1001, nil), zap.NewNop())
+	svc := pmpermitSvc.NewService(nil, &mockTelegram{}, 1001, core.NewPermissions(1001, nil), logging.Nop())
 	plugin := pmpermit.New(svc)
 	msg := &tg.Message{ID: 21, PeerID: &tg.PeerUser{UserID: 2002}, FromID: &tg.PeerUser{UserID: 2002}}
 	if err := handleMessageEvent(plugin, context.Background(), tg.Entities{}, msg, false, ""); !errors.Is(err, core.ErrInterceptHandled) {

@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/inipew/goultroid/internal/idempotency"
-	"go.uber.org/zap"
+	"github.com/inipew/goultroid/internal/logging"
 )
 
 const (
@@ -43,8 +43,11 @@ func (d *Dispatcher) releaseCallbackClaim(ctx context.Context, claim dispatcherC
 	defer cancel()
 	if err := claim.claim.Release(claimCtx); err != nil {
 		d.logger.Error("dispatcher: callback idempotency release failed before task admission",
-			zap.String("key", claim.key),
-			zap.Error(err),
+			logging.Component("telegram"),
+			logging.Operation("callback"),
+			logging.Event("callback_idempotency_release_failed"),
+			logging.String("key", claim.key),
+			logging.Error(err),
 		)
 	}
 }

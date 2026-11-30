@@ -8,12 +8,12 @@ import (
 
 	"github.com/inipew/goultroid/internal/assistant"
 	"github.com/inipew/goultroid/internal/assistant/client"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/runtime"
-	"go.uber.org/zap"
 )
 
 func TestAssistantApp_LifecycleAndMetadata(t *testing.T) {
-	app := assistant.NewApp(1234, "hash", "test_bot_token", zap.NewNop())
+	app := assistant.NewApp(1234, "hash", "test_bot_token", logging.Nop())
 
 	if app.IsRunning() {
 		t.Fatalf("expected app to not be running initially")
@@ -40,7 +40,7 @@ func TestAssistantApp_LifecycleAndMetadata(t *testing.T) {
 }
 
 func TestAssistantApp_EmptyTokenRequired(t *testing.T) {
-	app := assistant.NewApp(1234, "hash", "", zap.NewNop())
+	app := assistant.NewApp(1234, "hash", "", logging.Nop())
 
 	ctx := context.Background()
 	err := app.Start(ctx)
@@ -50,7 +50,7 @@ func TestAssistantApp_EmptyTokenRequired(t *testing.T) {
 }
 
 func TestAssistantAppP6HLifecycleDeclaresDrainDependenciesAndQuiesce(t *testing.T) {
-	app := assistant.NewApp(1234, "hash", "token", zap.NewNop())
+	app := assistant.NewApp(1234, "hash", "token", logging.Nop())
 
 	deps := make(map[string]bool)
 	for _, dep := range app.Dependencies() {

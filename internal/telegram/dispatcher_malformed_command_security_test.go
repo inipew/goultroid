@@ -9,8 +9,8 @@ import (
 
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/core"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/tasks"
-	"go.uber.org/zap"
 )
 
 func TestMalformedCommandStillReachesMessageSecurityAndObservers(t *testing.T) {
@@ -31,7 +31,7 @@ func TestMalformedCommandStillReachesMessageSecurityAndObservers(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			d := NewDispatcher(router, core.NewPermissions(123, nil), nil, zap.NewNop())
+			d := NewDispatcher(router, core.NewPermissions(123, nil), nil, logging.Nop())
 			configureDispatcherTasks(t, d)
 			d.SetSelfID(123)
 
@@ -88,7 +88,7 @@ func TestMalformedCommandStillReachesMessageSecurityAndObservers(t *testing.T) {
 }
 
 func TestMalformedCommandSecurityShortCircuitStillBlocksObserver(t *testing.T) {
-	d := NewDispatcher(core.NewRouter("."), core.NewPermissions(123, nil), nil, zap.NewNop())
+	d := NewDispatcher(core.NewRouter("."), core.NewPermissions(123, nil), nil, logging.Nop())
 	configureDispatcherTasks(t, d)
 	var securityCalls atomic.Int32
 	var observerCalls atomic.Int32

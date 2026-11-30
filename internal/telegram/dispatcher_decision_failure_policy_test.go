@@ -7,8 +7,8 @@ import (
 
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/core"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/tasks"
-	"go.uber.org/zap"
 )
 
 type decisionPolicyTicket struct {
@@ -114,7 +114,7 @@ func TestDecisionHandlerInfrastructureFailureUsesRegisteredPolicy(t *testing.T) 
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, zap.NewNop())
+			d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, logging.Nop())
 			registered, envelope, msg := decisionPolicyFixture(tc.priority, func(context.Context, *core.MessageEnvelope) error {
 				t.Fatal("handler ran during infrastructure failure")
 				return nil
@@ -158,7 +158,7 @@ func TestDecisionHandlerExecutionFailureUsesSameRegisteredPolicy(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, zap.NewNop())
+			d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, logging.Nop())
 			d.SetTasks(&decisionPolicyTaskClient{run: true})
 			registered, envelope, msg := decisionPolicyFixture(tc.priority, func(context.Context, *core.MessageEnvelope) error {
 				if tc.panic {

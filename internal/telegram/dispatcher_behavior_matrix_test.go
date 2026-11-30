@@ -11,9 +11,9 @@ import (
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/core"
 	"github.com/inipew/goultroid/internal/idempotency"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/taskengine"
 	"github.com/inipew/goultroid/internal/tasks"
-	"go.uber.org/zap"
 )
 
 type behaviorTaskClient struct {
@@ -175,7 +175,7 @@ func runDispatcherBehaviorCase(t *testing.T, tc dispatcherBehaviorCase) {
 	idemp := idempotency.NewManager(time.Minute, repo)
 	defer idemp.Close()
 
-	d := NewDispatcher(router, core.NewPermissions(100, []int64{200}), nil, zap.NewNop())
+	d := NewDispatcher(router, core.NewPermissions(100, []int64{200}), nil, logging.Nop())
 	d.SetSelfID(100)
 	d.SetTasks(client)
 	d.SetEventBus(bus)
@@ -442,7 +442,7 @@ func TestDispatcherBehaviorMissingTaskRuntimeFailsClosedBeforeDurability(t *test
 	idemp := idempotency.NewManager(time.Minute, repo)
 	defer idemp.Close()
 
-	d := NewDispatcher(router, core.NewPermissions(100, nil), nil, zap.NewNop())
+	d := NewDispatcher(router, core.NewPermissions(100, nil), nil, logging.Nop())
 	d.SetSelfID(100)
 	d.SetIdempotency(idemp)
 
@@ -575,7 +575,7 @@ func TestDispatcherBehaviorDurableClaimPrecedesCommandAdmission(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	d := NewDispatcher(router, core.NewPermissions(100, nil), nil, zap.NewNop())
+	d := NewDispatcher(router, core.NewPermissions(100, nil), nil, logging.Nop())
 	d.SetSelfID(100)
 	d.SetIdempotency(idemp)
 	d.SetTasks(client)

@@ -12,11 +12,11 @@ import (
 	"github.com/inipew/goultroid/internal/execution"
 	"github.com/inipew/goultroid/internal/feature"
 	rootinteraction "github.com/inipew/goultroid/internal/interaction"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/presentation"
 	"github.com/inipew/goultroid/internal/services/ratelimit"
 	"github.com/inipew/goultroid/internal/tasks"
 	"github.com/inipew/goultroid/internal/ui"
-	"go.uber.org/zap"
 )
 
 // Registry stores and resolves inline query handlers.
@@ -381,7 +381,7 @@ type Engine struct {
 	cache       *Cache
 	paginator   *Paginator
 	serializers *SerializerRegistry
-	logger      *zap.Logger
+	logger      logging.Logger
 	cacheTime   int
 	metrics     core.MetricsCollector
 	limiter     *ratelimit.Limiter
@@ -402,12 +402,12 @@ const (
 )
 
 // NewEngine creates an initialized Engine.
-func NewEngine(registry *Registry, logger *zap.Logger) *Engine {
+func NewEngine(registry *Registry, logger logging.Logger) *Engine {
 	if registry == nil {
 		registry = NewRegistry()
 	}
 	if logger == nil {
-		logger = zap.NewNop()
+		logger = logging.Nop()
 	}
 	return &Engine{
 		registry:    registry,
@@ -816,7 +816,13 @@ func (e *Engine) executeWithPeerType(ctx context.Context, svc TelegramAnswerer, 
 	if e.limiter != nil {
 		key := fmt.Sprintf("%d", userID)
 		if !e.limiter.Allow(ratelimit.DimensionOperation, "inline:"+key) {
-			e.logger.Debug("inline rate limited", zap.Int64("user_id", userID), zap.String("query", trimmed))
+			e.logger.Debug("inline rate limited",
+				logging.Component("inline"),
+				logging.Operation("execute"),
+				logging.Event("inline_rate_limited"),
+				logging.Int64("user_id", userID),
+				logging.Int("query_len", len(trimmed)),
+			)
 			if e.metrics != nil {
 				e.metrics.RecordInline(false, 0, time.Since(start), fmt.Errorf("rate limited"))
 			}
@@ -843,7 +849,13 @@ func (e *Engine) executeWithPeerType(ctx context.Context, svc TelegramAnswerer, 
 		resolved, ok = e.registry.ResolveOwned(trimmed)
 	}
 	if !ok {
-		e.logger.Debug("no inline handler matched query", zap.String("query", trimmed), zap.String("correlation_id", correlationID))
+		e.logger.Debug("no inline handler matched query",
+			logging.Component("inline"),
+			logging.Operation("execute"),
+			logging.Event("inline_no_handler"),
+			logging.Int("query_len", len(trimmed)),
+			logging.Correlation(correlationID),
+		)
 		if e.metrics != nil {
 			e.metrics.RecordInline(false, 0, time.Since(start), ErrNoMatchingHandler)
 		}
@@ -868,7 +880,14 @@ func (e *Engine) executeWithPeerType(ctx context.Context, svc TelegramAnswerer, 
 	// Authorization before cache/handler execution (P2 auth policy)
 	if access.OwnerOnly || access.SudoOnly || len(access.AllowedUsers) > 0 || len(access.AllowedChats) > 0 || len(access.AllowedChatTypes) > 0 {
 		if !isUserAllowed(access, userID, e.perms, peerType) {
-			e.logger.Debug("inline unauthorized", zap.Int64("user_id", userID), zap.String("pattern", handler.Pattern()), zap.String("correlation_id", correlationID))
+			e.logger.Debug("inline unauthorized",
+				logging.Component("inline"),
+				logging.Operation("execute"),
+				logging.Event("inline_unauthorized"),
+				logging.Int64("user_id", userID),
+				logging.String("pattern", handler.Pattern()),
+				logging.Correlation(correlationID),
+			)
 			if e.metrics != nil {
 				e.metrics.RecordInline(false, 0, time.Since(start), fmt.Errorf("unauthorized"))
 			}
@@ -947,8 +966,17 @@ func (e *Engine) executeWithPeerType(ctx context.Context, svc TelegramAnswerer, 
 		}
 		defer func() {
 			if rec := recover(); rec != nil {
-				e.logger.Error("inline handler panic", zap.Any("panic", rec), zap.String("pattern", handler.Pattern()), zap.String("correlation_id", correlationID))
-				err = fmt.Errorf("%w: handler panic: %v", core.ErrInternal, rec)
+				pType, summary, _ := logging.RedactPanic(rec, nil)
+				e.logger.Error("inline handler panic",
+					logging.Component("inline"),
+					logging.Operation("execute"),
+					logging.Event("inline_handler_panic"),
+					logging.String("panic_type", pType),
+					logging.String("panic_summary", summary),
+					logging.String("pattern", handler.Pattern()),
+					logging.Correlation(correlationID),
+				)
+				err = fmt.Errorf("%w: handler panic (%s)", core.ErrInternal, pType)
 			}
 		}()
 		timeout := e.timeout
@@ -972,7 +1000,14 @@ func (e *Engine) executeWithPeerType(ctx context.Context, svc TelegramAnswerer, 
 		return err
 	}()
 	if handlerErr != nil {
-		e.logger.Warn("inline handler execution error", zap.Error(handlerErr), zap.String("correlation_id", correlationID), zap.String("pattern", handler.Pattern()))
+		e.logger.Warn("inline handler execution error",
+			logging.Component("inline"),
+			logging.Operation("execute"),
+			logging.Event("inline_handler_error"),
+			logging.Error(handlerErr),
+			logging.Correlation(correlationID),
+			logging.String("pattern", handler.Pattern()),
+		)
 		if e.metrics != nil {
 			e.metrics.RecordInline(false, 0, time.Since(start), handlerErr)
 		}
@@ -995,7 +1030,14 @@ func (e *Engine) executeWithPeerType(ctx context.Context, svc TelegramAnswerer, 
 		for _, result := range resp.Results {
 			if resultHasRawCallbackMarkup(result) {
 				err := fmt.Errorf("feature-owned inline result %q embeds raw callback data", result.ID)
-				e.logger.Warn("inline raw callback rejected", zap.Error(err), zap.String("correlation_id", correlationID), zap.String("pattern", handler.Pattern()))
+				e.logger.Warn("inline raw callback rejected",
+					logging.Component("inline"),
+					logging.Operation("execute"),
+					logging.Event("inline_raw_callback_rejected"),
+					logging.Error(err),
+					logging.Correlation(correlationID),
+					logging.String("pattern", handler.Pattern()),
+				)
 				if e.metrics != nil {
 					e.metrics.RecordInline(false, 0, time.Since(start), err)
 				}
@@ -1033,7 +1075,13 @@ func (e *Engine) executeWithPeerType(ctx context.Context, svc TelegramAnswerer, 
 
 	// Empty results fallback to help (Phase 3 UX: never answer empty)
 	if len(resp.Results) == 0 {
-		e.logger.Debug("inline handler returned empty results, using fallback help", zap.String("pattern", handler.Pattern()), zap.String("correlation_id", correlationID))
+		e.logger.Debug("inline handler returned empty results, using fallback help",
+			logging.Component("inline"),
+			logging.Operation("execute"),
+			logging.Event("inline_empty_fallback"),
+			logging.String("pattern", handler.Pattern()),
+			logging.Correlation(correlationID),
+		)
 		resp.Results = fallbackEmptyResults(trimmed)
 		// Help fallback should be cache-light
 		if resp.CacheTime == 0 {
@@ -1043,7 +1091,13 @@ func (e *Engine) executeWithPeerType(ctx context.Context, svc TelegramAnswerer, 
 
 	// Bounded result count (Telegram max 50)
 	if len(resp.Results) > 50 {
-		e.logger.Warn("inline results truncated to 50", zap.Int("original", len(resp.Results)), zap.String("correlation_id", correlationID))
+		e.logger.Warn("inline results truncated to 50",
+			logging.Component("inline"),
+			logging.Operation("execute"),
+			logging.Event("inline_results_truncated"),
+			logging.Int("original", len(resp.Results)),
+			logging.Correlation(correlationID),
+		)
 		resp.Results = resp.Results[:50]
 	}
 
@@ -1083,7 +1137,14 @@ func (e *Engine) executeWithPeerType(ctx context.Context, svc TelegramAnswerer, 
 	if interactiveResults {
 		compiledPage, created, _, compileErr := e.compileTypedActions(ctx, resolved, userID, peerType, pageResults)
 		if compileErr != nil {
-			e.logger.Warn("inline typed action compilation failed", zap.Error(compileErr), zap.String("correlation_id", correlationID), zap.String("pattern", handler.Pattern()))
+			e.logger.Warn("inline typed action compilation failed",
+				logging.Component("inline"),
+				logging.Operation("execute"),
+				logging.Event("inline_typed_action_compile_failed"),
+				logging.Error(compileErr),
+				logging.Correlation(correlationID),
+				logging.String("pattern", handler.Pattern()),
+			)
 			if e.metrics != nil {
 				e.metrics.RecordInline(false, 0, time.Since(start), compileErr)
 			}
@@ -1108,7 +1169,13 @@ func (e *Engine) executeWithPeerType(ctx context.Context, svc TelegramAnswerer, 
 
 	tgResults, serializeErr := e.serializeResultsForAnswer(ctx, svc, pageResults)
 	if serializeErr != nil {
-		e.logger.Warn("inline local media preparation failed", zap.Error(serializeErr), zap.String("correlation_id", correlationID))
+		e.logger.Warn("inline local media preparation failed",
+			logging.Component("inline"),
+			logging.Operation("execute"),
+			logging.Event("inline_media_preparation_failed"),
+			logging.Error(serializeErr),
+			logging.Correlation(correlationID),
+		)
 		if e.metrics != nil {
 			e.metrics.RecordInline(false, 0, time.Since(start), serializeErr)
 		}

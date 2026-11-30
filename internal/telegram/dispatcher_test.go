@@ -17,10 +17,10 @@ import (
 	"github.com/inipew/goultroid/internal/config"
 	"github.com/inipew/goultroid/internal/core"
 	"github.com/inipew/goultroid/internal/database"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/plugin"
 	"github.com/inipew/goultroid/internal/taskengine"
 	"github.com/inipew/goultroid/plugins/afk"
-	"go.uber.org/zap"
 )
 
 func configureDispatcherTasks(t *testing.T, dispatcher *Dispatcher) *taskengine.Engine {
@@ -35,7 +35,7 @@ func configureDispatcherTasks(t *testing.T, dispatcher *Dispatcher) *taskengine.
 }
 
 func TestDispatcher_OnNewMessage(t *testing.T) {
-	logger := zap.NewNop()
+	logger := logging.Nop()
 	router := core.NewRouter(".")
 	perms := core.NewPermissions(1001, []int64{2001})
 
@@ -108,7 +108,7 @@ func TestDispatcher_OnNewMessage(t *testing.T) {
 }
 
 func TestDispatcher_IgnoredUpdates(t *testing.T) {
-	logger := zap.NewNop()
+	logger := logging.Nop()
 	router := core.NewRouter(".")
 	dispatcher := NewDispatcher(router, nil, nil, logger)
 	configureDispatcherTasks(t, dispatcher)
@@ -139,7 +139,7 @@ func TestDispatcher_IgnoredUpdates(t *testing.T) {
 }
 
 func TestDispatcher_OnNewChannelMessage(t *testing.T) {
-	logger := zap.NewNop()
+	logger := logging.Nop()
 	router := core.NewRouter(".")
 	var wg sync.WaitGroup
 	wg.Add(1)
@@ -182,7 +182,7 @@ func TestDispatcher_OnNewChannelMessage(t *testing.T) {
 }
 
 func TestNewClient_Validation(t *testing.T) {
-	logger := zap.NewNop()
+	logger := logging.Nop()
 	router := core.NewRouter(".")
 	dispatcher := NewDispatcher(router, nil, nil, logger)
 
@@ -216,7 +216,7 @@ func TestNewClient_Validation(t *testing.T) {
 }
 
 func TestDispatcher_MessageHandler(t *testing.T) {
-	logger := zap.NewNop()
+	logger := logging.Nop()
 	router := core.NewRouter(".")
 	dispatcher := NewDispatcher(router, nil, nil, logger)
 	configureDispatcherTasks(t, dispatcher)
@@ -264,7 +264,7 @@ func TestDispatcher_MessageHandler(t *testing.T) {
 }
 
 func TestDispatcher_InterceptorPanicIsolation(t *testing.T) {
-	logger := zap.NewNop()
+	logger := logging.Nop()
 	router := core.NewRouter(".")
 	dispatcher := NewDispatcher(router, nil, nil, logger)
 
@@ -299,7 +299,7 @@ func TestDispatcher_InterceptorPanicIsolation(t *testing.T) {
 }
 
 func TestDispatcher_SecurityInterceptorPanicFailsClosed(t *testing.T) {
-	dispatcher := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, zap.NewNop())
+	dispatcher := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, logging.Nop())
 
 	var featureRan atomic.Bool
 	dispatcher.AddPrioritizedMessageHandler(PrioritySecurity, func(context.Context, tg.Entities, *tg.Message, bool, string) error {
@@ -321,7 +321,7 @@ func TestDispatcher_SecurityInterceptorPanicFailsClosed(t *testing.T) {
 }
 
 func TestDispatcher_SecurityInterceptorErrorFailsClosed(t *testing.T) {
-	dispatcher := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, zap.NewNop())
+	dispatcher := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, logging.Nop())
 
 	var featureRan atomic.Bool
 	dispatcher.AddPrioritizedMessageHandler(PrioritySecurity, func(context.Context, tg.Entities, *tg.Message, bool, string) error {
@@ -343,7 +343,7 @@ func TestDispatcher_SecurityInterceptorErrorFailsClosed(t *testing.T) {
 }
 
 func TestDispatcher_RootContextCancellation(t *testing.T) {
-	logger := zap.NewNop()
+	logger := logging.Nop()
 	router := core.NewRouter(".")
 	dispatcher := NewDispatcher(router, nil, nil, logger)
 	configureDispatcherTasks(t, dispatcher)
@@ -386,7 +386,7 @@ func TestDispatcher_RootContextCancellation(t *testing.T) {
 }
 
 func TestDispatcher_OnBotCallbackQuery_MessageTarget(t *testing.T) {
-	logger := zap.NewNop()
+	logger := logging.Nop()
 	router := core.NewRouter(".")
 	dispatcher := NewDispatcher(router, nil, nil, logger)
 
@@ -453,7 +453,7 @@ func TestDispatcher_OnBotCallbackQuery_MessageTarget(t *testing.T) {
 }
 
 func TestDispatcher_OnInlineBotCallbackQuery_InlineTarget(t *testing.T) {
-	logger := zap.NewNop()
+	logger := logging.Nop()
 	router := core.NewRouter(".")
 	dispatcher := NewDispatcher(router, nil, nil, logger)
 
@@ -510,7 +510,7 @@ func TestDispatcher_OnInlineBotCallbackQuery_InlineTarget(t *testing.T) {
 }
 
 func TestDispatcher_OnBotInlineSend_FeedbackEvent(t *testing.T) {
-	logger := zap.NewNop()
+	logger := logging.Nop()
 	router := core.NewRouter(".")
 	dispatcher := NewDispatcher(router, nil, nil, logger)
 
@@ -560,7 +560,7 @@ func TestDispatcher_OnBotInlineSend_FeedbackEvent(t *testing.T) {
 }
 
 func TestDispatcher_PrioritizedInterceptors(t *testing.T) {
-	logger := zap.NewNop()
+	logger := logging.Nop()
 	router := core.NewRouter(".")
 	dispatcher := NewDispatcher(router, nil, nil, logger)
 	configureDispatcherTasks(t, dispatcher)
@@ -615,7 +615,7 @@ func TestDispatcher_PrioritizedInterceptors(t *testing.T) {
 }
 
 func TestDispatcher_InterceptorShortCircuit(t *testing.T) {
-	logger := zap.NewNop()
+	logger := logging.Nop()
 	router := core.NewRouter(".")
 	dispatcher := NewDispatcher(router, nil, nil, logger)
 
@@ -641,7 +641,7 @@ func TestDispatcher_InterceptorShortCircuit(t *testing.T) {
 }
 
 func TestDispatcher_PeerCacheStats_AndShutdownSafety(t *testing.T) {
-	logger := zap.NewNop()
+	logger := logging.Nop()
 	router := core.NewRouter(".")
 	dispatcher := NewDispatcher(router, nil, nil, logger)
 
@@ -707,7 +707,7 @@ func TestDispatcher_PeerCacheStats_AndShutdownSafety(t *testing.T) {
 }
 
 func TestDispatcher_StopWaitsForRunningCommand(t *testing.T) {
-	logger := zap.NewNop()
+	logger := logging.Nop()
 	router := core.NewRouter(".")
 	dispatcher := NewDispatcher(router, nil, nil, logger)
 	configureDispatcherTasks(t, dispatcher)
@@ -840,7 +840,7 @@ func (s *afkTestService) GetMessage(ctx context.Context, peer tg.InputPeerClass,
 }
 
 func TestDispatcher_AFK_EndToEnd(t *testing.T) {
-	logger := zap.NewNop()
+	logger := logging.Nop()
 	router := core.NewRouter(".")
 	ownerID := int64(1001)
 	perms := core.NewPermissions(ownerID, nil)
@@ -1054,7 +1054,7 @@ func (n *countingUpdateNormalizer) Normalize(_ context.Context, _ tg.Entities, u
 }
 
 func TestDispatcherSkipsNormalizationWithoutEventSubscribers(t *testing.T) {
-	dispatcher := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, zap.NewNop())
+	dispatcher := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, logging.Nop())
 	bus := core.NewEventBus()
 	if err := bus.Start(context.Background()); err != nil {
 		t.Fatal(err)

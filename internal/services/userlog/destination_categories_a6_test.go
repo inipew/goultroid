@@ -8,8 +8,8 @@ import (
 
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/core"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/services/userlog"
-	"go.uber.org/zap"
 )
 
 type a6C2FailingSettings struct {
@@ -32,7 +32,7 @@ func TestA6C2UserLogClearFailureDoesNotSilentlyReenableAfterRestart(t *testing.T
 			repo := userlog.NewSQLiteRepository(db)
 			injected := errors.New("sqlite write failed")
 			failing := &a6C2FailingSettings{Repository: repo, failure: injected}
-			svc := userlog.NewService(failing, &mockTelegram{}, zap.NewNop())
+			svc := userlog.NewService(failing, &mockTelegram{}, logging.Nop())
 			ctx := context.Background()
 			dest := userlog.LogDestination{Type: userlog.LogDestinationChannel, ID: 9001, AccessHash: 444}
 			if err := svc.SetDestination(ctx, dest); err != nil {
@@ -46,7 +46,7 @@ func TestA6C2UserLogClearFailureDoesNotSilentlyReenableAfterRestart(t *testing.T
 			if got, err := svc.GetDestination(ctx); err != nil || got == nil || got.ID != dest.ID {
 				t.Fatalf("failed clear invalidated live destination: %v (%v)", got, err)
 			}
-			restarted := userlog.NewService(repo, &mockTelegram{}, zap.NewNop())
+			restarted := userlog.NewService(repo, &mockTelegram{}, logging.Nop())
 			got, err := restarted.GetDestination(ctx)
 			if err != nil || got == nil || got.ID != dest.ID || got.AccessHash != dest.AccessHash {
 				t.Fatalf("failed clear silently changed restart destination: %v (%v)", got, err)
@@ -55,7 +55,7 @@ func TestA6C2UserLogClearFailureDoesNotSilentlyReenableAfterRestart(t *testing.T
 			if err := svc.ClearDestination(ctx); err != nil {
 				t.Fatal(err)
 			}
-			afterRestart := userlog.NewService(repo, &mockTelegram{}, zap.NewNop())
+			afterRestart := userlog.NewService(repo, &mockTelegram{}, logging.Nop())
 			got, err = afterRestart.GetDestination(ctx)
 			if err != nil || got != nil {
 				t.Fatalf("cleared target resurrected after restart: %v (%v)", got, err)
@@ -71,7 +71,7 @@ func TestA6C2UserLogCategoryTogglesAndDestinationValidation(t *testing.T) {
 	db := setupTestDB(t)
 	repo := userlog.NewSQLiteRepository(db)
 	transport := &mockTelegram{}
-	svc := userlog.NewService(repo, transport, zap.NewNop())
+	svc := userlog.NewService(repo, transport, logging.Nop())
 	ctx := context.Background()
 	if err := svc.SetDestination(ctx, userlog.LogDestination{Type: "invalid", ID: 42}); err == nil {
 		t.Fatal("unknown destination peer type was accepted")
@@ -146,7 +146,7 @@ func TestA6C2UserLogCategoryTogglesAndDestinationValidation(t *testing.T) {
 	if !ok || channel.ChannelID != channelID || channel.AccessHash != 555 {
 		t.Fatalf("delivery was not routed to the new channel: %v", transport.lastPeer)
 	}
-	fresh := userlog.NewService(repo, &mockTelegram{}, zap.NewNop())
+	fresh := userlog.NewService(repo, &mockTelegram{}, logging.Nop())
 	stored, err := fresh.GetDestination(ctx)
 	if err != nil || stored == nil || stored.ID != channelID || stored.AccessHash != 555 {
 		t.Fatalf("persisted channel coordinates lost: %v (%v)", stored, err)

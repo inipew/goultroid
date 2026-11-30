@@ -7,8 +7,8 @@ import (
 
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/database"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/services/pmrelay"
-	"go.uber.org/zap"
 )
 
 func newAssistantAudienceRegistry(t *testing.T) (*pmrelay.Service, *pmrelay.SQLiteRepository) {
@@ -79,7 +79,7 @@ func TestAssistantAudienceTargetSourceFreezesMembership(t *testing.T) {
 func TestAssistantAudienceTouchMergesEntryPointSources(t *testing.T) {
 	ctx := context.Background()
 	registry, repo := newAssistantAudienceRegistry(t)
-	logger := zap.NewNop()
+	logger := logging.Nop()
 	for _, source := range []pmrelay.AudienceSource{
 		pmrelay.AudienceSourceStart,
 		pmrelay.AudienceSourceInline,

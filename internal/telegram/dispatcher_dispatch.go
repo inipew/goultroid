@@ -10,8 +10,8 @@ import (
 
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/core"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/tasks"
-	"go.uber.org/zap"
 )
 
 // ingressAdmission holds the lifecycle admission lease and the memory-only
@@ -74,7 +74,12 @@ func (d *Dispatcher) classifyMessage(ctx context.Context, e tg.Entities, msg *tg
 	if !privateMessageSenderConsistent(msg) {
 		// An incoming private message with explicit mismatched or non-user
 		// FromID cannot be trusted as an owner/sudo command or PM automation.
-		d.logger.Warn("dispatcher: inconsistent incoming private sender; update dropped")
+		d.logger.Warn("dispatcher: inconsistent incoming private sender; update dropped",
+			logging.Component("telegram"),
+			logging.Operation("dispatch"),
+			logging.Event("inconsistent_sender_dropped"),
+			logging.Correlation(logging.CorrelationID(ctx)),
+		)
 		return ctx, nil, false
 	}
 
@@ -91,7 +96,13 @@ func (d *Dispatcher) classifyMessage(ctx context.Context, e tg.Entities, msg *tg
 		case errors.Is(err, core.ErrTrailingEscape):
 			reason = "trailing_escape"
 		}
-		d.logger.Warn("command parse syntax error", zap.String("reason", reason))
+		d.logger.Warn("command parse syntax error",
+			logging.Component("telegram"),
+			logging.Operation("dispatch"),
+			logging.Event("command_parse_syntax_error"),
+			logging.Correlation(logging.CorrelationID(ctx)),
+			logging.String("reason", reason),
+		)
 		// Invalid command syntax must not bypass security or message observers.
 		// The message is plain text for routing; no command will be executed.
 		parsed, isCmd = nil, false
@@ -188,15 +199,22 @@ func (d *Dispatcher) authorizeAndClaimCommand(
 	// idempotency, peer resolution, or TaskEngine submission. Permission remains
 	// a separate authorization check inside CommandExecutor.
 	if !c.hasCommandIdentity {
-		d.logger.Warn("dispatcher: command has no stable telegram message identity")
+		d.logger.Warn("dispatcher: command has no stable telegram message identity",
+			logging.Component("telegram"),
+			logging.Operation("dispatch"),
+			logging.Event("missing_command_identity"),
+		)
 		return nil, false
 	}
 	senderID := invocationSenderID(msg, d.getSelfID())
 	if !c.cmd.CanInvoke(core.ExecutionInteractive, senderID, msg.Out, d.perms) {
 		d.logger.Debug("dispatcher: command invocation denied",
-			zap.String("command", c.cmdName),
-			zap.Int64("sender_id", senderID),
-			zap.String("policy", c.cmd.EffectiveInvocation(core.ExecutionInteractive).String()),
+			logging.Component("telegram"),
+			logging.Operation("dispatch"),
+			logging.Event("command_invocation_denied"),
+			logging.String("command", c.cmdName),
+			logging.Int64("sender_id", senderID),
+			logging.String("policy", c.cmd.EffectiveInvocation(core.ExecutionInteractive).String()),
 		)
 		return nil, false
 	}
@@ -215,14 +233,22 @@ func (d *Dispatcher) authorizeAndClaimCommand(
 			if legacyErr != nil {
 				admission.releaseIngressClaim()
 				d.logger.Error("dispatcher: legacy command idempotency lookup failed",
-					zap.String("key", legacyKey),
-					zap.String("command", c.cmdName),
-					zap.String("error_type", fmt.Sprintf("%T", legacyErr)),
+					logging.Component("telegram"),
+					logging.Operation("dispatch"),
+					logging.Event("legacy_idempotency_lookup_failed"),
+					logging.String("key", legacyKey),
+					logging.String("command", c.cmdName),
+					logging.String("error_type", fmt.Sprintf("%T", legacyErr)),
 				)
 				return nil, false
 			}
 			if legacyProcessed {
-				d.logger.Debug("dispatcher: duplicate command matched legacy idempotency key", zap.String("key", legacyKey))
+				d.logger.Debug("dispatcher: duplicate command matched legacy idempotency key",
+					logging.Component("telegram"),
+					logging.Operation("dispatch"),
+					logging.Event("duplicate_command_legacy"),
+					logging.String("key", legacyKey),
+				)
 				return nil, false
 			}
 		}
@@ -232,14 +258,22 @@ func (d *Dispatcher) authorizeAndClaimCommand(
 		if claimErr != nil {
 			admission.releaseIngressClaim()
 			d.logger.Error("dispatcher: command idempotency claim failed",
-				zap.String("key", key),
-				zap.String("command", c.cmdName),
-				zap.String("error_type", fmt.Sprintf("%T", claimErr)),
+				logging.Component("telegram"),
+				logging.Operation("dispatch"),
+				logging.Event("command_idempotency_claim_failed"),
+				logging.String("key", key),
+				logging.String("command", c.cmdName),
+				logging.String("error_type", fmt.Sprintf("%T", claimErr)),
 			)
 			return nil, false
 		}
 		if !isNew {
-			d.logger.Debug("dispatcher: duplicate command dropped by idempotency manager", zap.String("key", key))
+			d.logger.Debug("dispatcher: duplicate command dropped by idempotency manager",
+				logging.Component("telegram"),
+				logging.Operation("dispatch"),
+				logging.Event("duplicate_command_dropped"),
+				logging.String("key", key),
+			)
 			return nil, false
 		}
 	}
@@ -323,11 +357,15 @@ func (d *Dispatcher) prepareCommandContext(
 	peerInput := d.resolveDispatchPeer(ctx, e, msg)
 	chat := d.resolveDispatchChat(e, msg)
 	d.logger.Debug("dispatch: peer resolved",
-		zap.String("peerType", fmt.Sprintf("%T", msg.PeerID)),
-		zap.String("chatType", chat.Type),
-		zap.Int64("chatID", chat.ID),
-		zap.Bool("msgOut", msg.Out),
-		zap.String("command", classified.cmdName),
+		logging.Component("telegram"),
+		logging.Operation("dispatch"),
+		logging.Event("peer_resolved"),
+		logging.Correlation(logging.CorrelationID(ctx)),
+		logging.String("peer_type", fmt.Sprintf("%T", msg.PeerID)),
+		logging.String("chat_type", chat.Type),
+		logging.Int64("chat_id", chat.ID),
+		logging.Bool("msg_out", msg.Out),
+		logging.String("command", classified.cmdName),
 	)
 	if peerInput == nil && msg.Out {
 		peerInput = &tg.InputPeerSelf{}
@@ -336,8 +374,12 @@ func (d *Dispatcher) prepareCommandContext(
 		d.releaseCommandClaim(ctx, classified.cmdName, candidate.commandClaim)
 		admission.releaseIngressClaim()
 		d.logger.Warn("dispatch: peer unresolvable without access hash, command execution skipped",
-			zap.Int64("chatID", chat.ID),
-			zap.String("command", classified.cmdName),
+			logging.Component("telegram"),
+			logging.Operation("dispatch"),
+			logging.Event("peer_unresolvable"),
+			logging.Correlation(logging.CorrelationID(ctx)),
+			logging.Int64("chat_id", chat.ID),
+			logging.String("command", classified.cmdName),
 		)
 		return nil, false
 	}
@@ -375,10 +417,19 @@ func (d *Dispatcher) prepareCommandContext(
 
 	root := d.getRootContext()
 	if root == nil {
-		d.logger.Warn("dispatcher: root context is nil, falling back to background - lifecycle not correctly wired")
+		d.logger.Warn("dispatcher: root context is nil, falling back to background - lifecycle not correctly wired",
+			logging.Component("telegram"),
+			logging.Operation("dispatch"),
+			logging.Event("root_context_nil"),
+		)
 		root = context.Background()
 	}
 	execCtx, cancel := context.WithCancel(root)
+	cid := logging.CorrelationID(ctx)
+	if cid == "" {
+		cid = logging.NewCorrelationID()
+	}
+	execCtx = logging.WithCorrelationID(execCtx, cid)
 	var album []*core.Message
 	if coreMsg.GroupedID != 0 && d.albumBuffer != nil {
 		album = d.albumBuffer.Get(coreMsg.GroupedID)
@@ -390,20 +441,21 @@ func (d *Dispatcher) prepareCommandContext(
 		}
 	}
 	coreCtx := &core.Context{
-		Ctx:       execCtx,
-		Command:   classified.parsed.Name,
-		Args:      classified.parsed.Args,
-		RawArgs:   classified.parsed.RawArgs,
-		Message:   coreMsg,
-		Album:     album,
-		Chat:      chat,
-		Sender:    sender,
-		Perms:     d.perms,
-		Telegram:  d.getCommandCapabilities(),
-		PeerID:    peerInput,
-		Resolver:  d.getResolver(),
-		Localizer: localizer,
-		EventBus:  d.getEventBus(),
+		Ctx:           execCtx,
+		CorrelationID: cid,
+		Command:       classified.parsed.Name,
+		Args:          classified.parsed.Args,
+		RawArgs:       classified.parsed.RawArgs,
+		Message:       coreMsg,
+		Album:         album,
+		Chat:          chat,
+		Sender:        sender,
+		Perms:         d.perms,
+		Telegram:      d.getCommandCapabilities(),
+		PeerID:        peerInput,
+		Resolver:      d.getResolver(),
+		Localizer:     localizer,
+		EventBus:      d.getEventBus(),
 	}
 
 	taskOwner := fmt.Sprintf("telegram:user:%d", sender.ID)
@@ -411,7 +463,7 @@ func (d *Dispatcher) prepareCommandContext(
 		taskOwner = "telegram:unknown"
 	}
 	taskID := "cmd:" + classified.commandIdentity
-	correlationID := "msg:" + classified.commandIdentity
+	orderingKey := "msg:" + classified.commandIdentity
 
 	return &preparedCommand{
 		execCtx:       execCtx,
@@ -421,7 +473,7 @@ func (d *Dispatcher) prepareCommandContext(
 		cmdName:       classified.cmdName,
 		taskID:        taskID,
 		taskOwner:     taskOwner,
-		correlationID: correlationID,
+		correlationID: orderingKey,
 		commandClaim:  candidate.commandClaim,
 		chatID:        chat.ID,
 	}, true
@@ -447,9 +499,13 @@ func (d *Dispatcher) submitCommand(
 		d.releaseCommandClaim(ctx, command.cmdName, command.commandClaim)
 		admission.releaseIngressClaim()
 		d.logger.Warn("interactive command admission rejected",
-			zap.String("command", command.cmdName),
-			zap.Int64("chat_id", command.chatID),
-			zap.String("error_type", fmt.Sprintf("%T", err)),
+			logging.Component("telegram"),
+			logging.Operation("dispatch"),
+			logging.Event("command_admission_rejected"),
+			logging.Correlation(logging.CorrelationID(ctx)),
+			logging.String("command", command.cmdName),
+			logging.Int64("chat_id", command.chatID),
+			logging.String("error_type", fmt.Sprintf("%T", err)),
 		)
 		return err
 	}
@@ -458,6 +514,9 @@ func (d *Dispatcher) submitCommand(
 
 // dispatch is the linear pipeline coordinator for incoming Telegram message updates.
 func (d *Dispatcher) dispatch(ctx context.Context, e tg.Entities, msg *tg.Message) error {
+	if logging.CorrelationID(ctx) == "" {
+		ctx = logging.WithCorrelationID(ctx, logging.NewCorrelationID())
+	}
 	admission, ok := d.admitMessage(msg)
 	if !ok {
 		return nil
@@ -554,9 +613,12 @@ func (d *Dispatcher) executeDecisionHandlersEnvelope(ctx context.Context, handle
 		if client == nil {
 			failClosed := registered.failurePolicy == FailurePolicyFailClosed
 			d.logger.Warn("decision handler execution unavailable",
-				zap.Uint64("handler_id", registered.id),
-				zap.Bool("fail_closed", failClosed),
-				zap.String("error_code", "tasks_unavailable"),
+				logging.Component("telegram"),
+				logging.Operation("dispatch"),
+				logging.Event("decision_handler_unavailable"),
+				logging.Uint64("handler_id", registered.id),
+				logging.Bool("fail_closed", failClosed),
+				logging.String("error_code", "tasks_unavailable"),
 			)
 			if failClosed {
 				return true
@@ -597,9 +659,12 @@ func (d *Dispatcher) executeDecisionHandlersEnvelope(ctx context.Context, handle
 			d.inFlight.Done()
 			failClosed := registered.failurePolicy == FailurePolicyFailClosed
 			d.logger.Warn("decision handler admission rejected",
-				zap.Uint64("handler_id", registered.id),
-				zap.Bool("fail_closed", failClosed),
-				zap.String("error_type", fmt.Sprintf("%T", err)),
+				logging.Component("telegram"),
+				logging.Operation("dispatch"),
+				logging.Event("decision_handler_rejected"),
+				logging.Uint64("handler_id", registered.id),
+				logging.Bool("fail_closed", failClosed),
+				logging.String("error_type", fmt.Sprintf("%T", err)),
 			)
 			if failClosed {
 				return true
@@ -610,10 +675,13 @@ func (d *Dispatcher) executeDecisionHandlersEnvelope(ctx context.Context, handle
 		if waitErr != nil || !result.IsSuccess() {
 			failClosed := registered.failurePolicy == FailurePolicyFailClosed
 			d.logger.Warn("decision handler task did not complete successfully",
-				zap.Uint64("handler_id", registered.id),
-				zap.Bool("fail_closed", failClosed),
-				zap.String("outcome", string(result.Outcome)),
-				zap.String("error_type", fmt.Sprintf("%T", waitErr)),
+				logging.Component("telegram"),
+				logging.Operation("dispatch"),
+				logging.Event("decision_handler_failed"),
+				logging.Uint64("handler_id", registered.id),
+				logging.Bool("fail_closed", failClosed),
+				logging.String("outcome", string(result.Outcome)),
+				logging.String("error_type", fmt.Sprintf("%T", waitErr)),
 			)
 			if failClosed {
 				return true
@@ -637,8 +705,11 @@ func (d *Dispatcher) messageHookStateInterested(registered prioritizedHandler, c
 	defer func() {
 		if r := recover(); r != nil {
 			d.logger.Warn("message hook state gate panicked; failing open",
-				zap.Uint64("handler_id", registered.id),
-				zap.String("panic_type", fmt.Sprintf("%T", r)),
+				logging.Component("telegram"),
+				logging.Operation("dispatch"),
+				logging.Event("hook_state_gate_panicked"),
+				logging.Uint64("handler_id", registered.id),
+				logging.String("panic_type", fmt.Sprintf("%T", r)),
 			)
 			interested = true
 		}
@@ -652,7 +723,12 @@ func (d *Dispatcher) dispatchEventHandlersEnvelope(ctx context.Context, handlers
 	}
 	client := d.taskClient()
 	if client == nil {
-		d.logger.Warn("observer execution unavailable", zap.String("error_code", "tasks_unavailable"))
+		d.logger.Warn("observer execution unavailable",
+			logging.Component("telegram"),
+			logging.Operation("dispatch"),
+			logging.Event("observer_unavailable"),
+			logging.String("error_code", "tasks_unavailable"),
+		)
 		return
 	}
 	chatID := message.ChatID
@@ -692,7 +768,13 @@ func (d *Dispatcher) dispatchEventHandlersEnvelope(ctx context.Context, handlers
 		})
 		if err != nil {
 			d.inFlight.Done()
-			d.logger.Debug("message hook admission rejected", zap.Uint64("handler_id", registered.id), zap.String("error_type", fmt.Sprintf("%T", err)))
+			d.logger.Debug("message hook admission rejected",
+				logging.Component("telegram"),
+				logging.Operation("dispatch"),
+				logging.Event("hook_admission_rejected"),
+				logging.Uint64("handler_id", registered.id),
+				logging.String("error_type", fmt.Sprintf("%T", err)),
+			)
 		}
 	}
 }

@@ -10,8 +10,8 @@ import (
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/assistant/command"
 	"github.com/inipew/goultroid/internal/core"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/plugins/info"
-	"go.uber.org/zap"
 )
 
 type p7eRoleResolver struct {
@@ -62,7 +62,7 @@ func p7eRouter(
 	query command.GroupQueryReader,
 ) *command.Router {
 	t.Helper()
-	router := command.NewRouter(zap.NewNop())
+	router := command.NewRouter(logging.Nop())
 	router.SetTasks(taskClient)
 	router.SetGroupRoleResolver(roleResolver)
 	router.SetGroupQueryReader(query)

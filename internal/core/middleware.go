@@ -2,13 +2,12 @@ package core
 
 import (
 	"context"
-	"crypto/rand"
 	"errors"
 	"fmt"
 	"runtime/debug"
 	"time"
 
-	"go.uber.org/zap"
+	"github.com/inipew/goultroid/internal/logging"
 )
 
 // Middleware wraps a CommandHandler, providing pre/post processing hooks.
@@ -37,21 +36,24 @@ func (c *Chain) Then(handler CommandHandler) CommandHandler {
 }
 
 // RecoveryMiddleware catches panics during command execution and prevents bot crashes.
-func RecoveryMiddleware(logger *zap.Logger) Middleware {
+func RecoveryMiddleware(logger logging.Logger) Middleware {
+	if logger == nil {
+		logger = logging.Nop()
+	}
 	return func(next CommandHandler) CommandHandler {
 		return func(ctx *Context) (err error) {
 			defer func() {
 				if r := recover(); r != nil {
-					stack := string(debug.Stack())
-					if logger != nil {
-						logger.Error("panic recovered in command handler",
-							zap.String("correlation_id", ctx.CorrelationID),
-							zap.String("command", ctx.Command),
-							zap.Any("recover", r),
-							zap.String("stack", stack),
-						)
-					}
-					err = fmt.Errorf("%w: panic in command %s: %v", ErrInternal, ctx.Command, r)
+					pType, _, _ := logging.RedactPanic(r, nil)
+					logger.Error("panic recovered in command handler",
+						logging.Component("core"),
+						logging.Operation("command"),
+						logging.Event("command_panic_recovered"),
+						logging.Correlation(ctx.CorrelationID),
+						logging.String("command", ctx.Command),
+						logging.Panic(r, debug.Stack()),
+					)
+					err = fmt.Errorf("%w: panic in command %s (%s)", ErrInternal, ctx.Command, pType)
 				}
 			}()
 			return next(ctx)
@@ -60,22 +62,28 @@ func RecoveryMiddleware(logger *zap.Logger) Middleware {
 }
 
 // CorrelationMiddleware ensures every command execution context has a unique correlation ID.
-// If the context does not have one, a new ID is generated using timestamp and random hex bytes.
-func CorrelationMiddleware(logger *zap.Logger) Middleware {
+// It also synchronizes the validated correlation ID onto ctx.Ctx.
+func CorrelationMiddleware(_ logging.Logger) Middleware {
 	return func(next CommandHandler) CommandHandler {
 		return func(ctx *Context) error {
-			if ctx.CorrelationID == "" {
-				b := make([]byte, 4)
-				_, _ = rand.Read(b)
-				ctx.CorrelationID = fmt.Sprintf("req-%d-%x", time.Now().UnixMilli(), b)
+			if !logging.IsValidCorrelationID(ctx.CorrelationID) {
+				if cid := logging.CorrelationID(ctx.Ctx); cid != "" {
+					ctx.CorrelationID = cid
+				} else {
+					ctx.CorrelationID = logging.NewCorrelationID()
+				}
 			}
+			ctx.Ctx = logging.WithCorrelationID(ctx.Ctx, ctx.CorrelationID)
 			return next(ctx)
 		}
 	}
 }
 
 // LoggingMiddleware logs the execution, duration, and status of every command.
-func LoggingMiddleware(logger *zap.Logger) Middleware {
+func LoggingMiddleware(logger logging.Logger) Middleware {
+	if logger == nil {
+		logger = logging.Nop()
+	}
 	return func(next CommandHandler) CommandHandler {
 		return func(ctx *Context) error {
 			start := time.Now()
@@ -88,52 +96,56 @@ func LoggingMiddleware(logger *zap.Logger) Middleware {
 				chatID = ctx.Chat.ID
 			}
 
-			if logger != nil {
-				logger.Debug("executing command",
-					zap.String("correlation_id", ctx.CorrelationID),
-					zap.String("command", ctx.Command),
-					zap.Int64("user_id", userID),
-					zap.Int64("chat_id", chatID),
-					zap.Strings("args", ctx.Args),
-				)
-			}
+			logger.Debug("executing command",
+				logging.Component("core"),
+				logging.Operation("command"),
+				logging.Event("command_started"),
+				logging.Correlation(ctx.CorrelationID),
+				logging.String("command", ctx.Command),
+				logging.Int64("user_id", userID),
+				logging.Int64("chat_id", chatID),
+				logging.Int("arg_count", len(ctx.Args)),
+			)
 
 			err := next(ctx)
 			duration := time.Since(start)
 
-			if logger != nil {
-				if err != nil {
-					var rle *RateLimitError
-					if errors.As(err, &rle) {
-						logger.Warn("command hit telegram rate limit",
-							zap.String("correlation_id", ctx.CorrelationID),
-							zap.String("command", ctx.Command),
-							zap.Duration("flood_wait", rle.Wait),
-							zap.Duration("duration", duration),
-							zap.Error(err),
-						)
-					} else if errors.Is(err, ErrInvalidArgs) || CategoryOf(err) == CategoryInvalidInput || errors.Is(err, ErrInvocationDenied) || errors.Is(err, ErrPermissionDenied) || errors.Is(err, ErrCooldownActive) {
-						logger.Debug("command rejected due to client or usage constraint",
-							zap.String("correlation_id", ctx.CorrelationID),
-							zap.String("command", ctx.Command),
-							zap.Duration("duration", duration),
-							zap.Error(err),
-						)
-					} else {
-						logger.Warn("command executed with error",
-							zap.String("correlation_id", ctx.CorrelationID),
-							zap.String("command", ctx.Command),
-							zap.Duration("duration", duration),
-							zap.Error(err),
-						)
-					}
-				} else {
-					logger.Debug("command executed successfully",
-						zap.String("correlation_id", ctx.CorrelationID),
-						zap.String("command", ctx.Command),
-						zap.Duration("duration", duration),
+			if err != nil {
+				var rle *RateLimitError
+				if errors.As(err, &rle) {
+					logger.Warn("command hit telegram rate limit",
+						logging.Component("core"),
+						logging.Operation("command"),
+						logging.Event("command_rate_limited"),
+						logging.Correlation(ctx.CorrelationID),
+						logging.String("command", ctx.Command),
+						logging.Duration("flood_wait", rle.Wait),
+						logging.Duration("duration", duration),
+						logging.ErrorCategoryField(logging.CategoryTelegramRPC),
+						logging.Retryable(true),
+						logging.Error(err),
+					)
+				} else if errors.Is(err, ErrInvalidArgs) || CategoryOf(err) == CategoryInvalidInput || errors.Is(err, ErrInvocationDenied) || errors.Is(err, ErrPermissionDenied) || errors.Is(err, ErrCooldownActive) {
+					logger.Debug("command rejected due to client or usage constraint",
+						logging.Component("core"),
+						logging.Operation("command"),
+						logging.Event("command_rejected"),
+						logging.Correlation(ctx.CorrelationID),
+						logging.String("command", ctx.Command),
+						logging.Duration("duration", duration),
+						logging.Error(err),
 					)
 				}
+				// Unexpected command errors are logged once by CommandExecutor.Execute.
+			} else {
+				logger.Debug("command executed successfully",
+					logging.Component("core"),
+					logging.Operation("command"),
+					logging.Event("command_completed"),
+					logging.Correlation(ctx.CorrelationID),
+					logging.String("command", ctx.Command),
+					logging.Duration("duration", duration),
+				)
 			}
 			return err
 		}

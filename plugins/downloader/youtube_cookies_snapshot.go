@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	"github.com/inipew/goultroid/internal/core"
-	"go.uber.org/zap"
+	"github.com/inipew/goultroid/internal/logging"
 )
 
 const cookieSnapshotPattern = "ytdlp-cookies-*.txt"
@@ -44,7 +44,11 @@ func (p *Plugin) acquireYouTubeCookieSnapshot(ctx context.Context) (string, func
 			return "", noop, nil
 		}
 		p.getLogger().Warn("downloader: failed to load encrypted youtube cookies",
-			zap.String("category", cookieSnapshotErrorCategory(err)),
+			logging.Component("downloader"),
+			logging.Operation("cookies"),
+			logging.Event("cookie_snapshot_load_failed"),
+			logging.Correlation(logging.CorrelationID(ctx)),
+			logging.String("category", cookieSnapshotErrorCategory(err)),
 		)
 		return "", noop, fmt.Errorf("%w: youtube cookies unavailable", core.ErrUnavailable)
 	}
@@ -62,7 +66,10 @@ func (p *Plugin) acquireYouTubeCookieSnapshot(ctx context.Context) (string, func
 	cleanup := func() {
 		if rmErr := removeFn(tmpPath); rmErr != nil && !errors.Is(rmErr, os.ErrNotExist) {
 			p.getLogger().Warn("downloader: failed to remove cookie snapshot",
-				zap.String("category", "cleanup_failed"),
+				logging.Component("downloader"),
+				logging.Operation("cookies"),
+				logging.Event("cookie_snapshot_cleanup_failed"),
+				logging.String("category", "cleanup_failed"),
 			)
 		}
 	}

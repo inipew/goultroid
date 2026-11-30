@@ -26,6 +26,7 @@ import (
 	"github.com/inipew/goultroid/internal/feature"
 	rootinteraction "github.com/inipew/goultroid/internal/interaction"
 	"github.com/inipew/goultroid/internal/interaction/orchestration"
+	"github.com/inipew/goultroid/internal/logging"
 	presentationtelegram "github.com/inipew/goultroid/internal/presentation/telegram"
 	broadcastsvc "github.com/inipew/goultroid/internal/services/broadcast"
 	inlineService "github.com/inipew/goultroid/internal/services/inline"
@@ -33,7 +34,6 @@ import (
 	"github.com/inipew/goultroid/internal/services/savedresponse"
 	"github.com/inipew/goultroid/internal/settings"
 	"github.com/inipew/goultroid/internal/tasks"
-	"go.uber.org/zap"
 )
 
 var (
@@ -54,7 +54,7 @@ type AssistantClient struct {
 	appHash               string
 	botToken              string
 	dc                    int
-	logger                *zap.Logger
+	logger                logging.Logger
 	startTime             time.Time
 	self                  *tg.User
 	mu                    sync.RWMutex
@@ -101,9 +101,9 @@ type AssistantClient struct {
 
 var _ Client = (*AssistantClient)(nil)
 
-func NewAssistantClient(appID int, appHash string, botToken string, logger *zap.Logger) *AssistantClient {
+func NewAssistantClient(appID int, appHash string, botToken string, logger logging.Logger) *AssistantClient {
 	if logger == nil {
-		logger = zap.NewNop()
+		logger = logging.Nop()
 	}
 	cache := peer.NewMemoryCache()
 	res := peer.NewResolver(cache)
@@ -350,18 +350,29 @@ func (c *AssistantClient) Start(ctx context.Context) error {
 				}
 				if tgerr.Is(loginErr, "ACCESS_TOKEN_EXPIRED") {
 					c.logger.Error("assistant: bot token has expired! Please generate a new bot token via @BotFather and update BOT_TOKEN in .env",
-						zap.Error(loginErr),
+						logging.Component("assistant"),
+						logging.Operation("login"),
+						logging.Event("bot_token_expired"),
+						logging.Error(loginErr),
 					)
 					return fmt.Errorf("assistant bot token expired: %w", loginErr)
 				}
 				if tgerr.Is(loginErr, "ACCESS_TOKEN_INVALID") || tgerr.Is(loginErr, "BOT_TOKEN_INVALID") || tgerr.Is(loginErr, "BOT_ACCESS_TOKEN_INVALID") {
 					c.logger.Error("assistant: bot token is invalid! Please verify BOT_TOKEN in .env",
-						zap.Error(loginErr),
+						logging.Component("assistant"),
+						logging.Operation("login"),
+						logging.Event("bot_token_invalid"),
+						logging.Error(loginErr),
 					)
 					return fmt.Errorf("assistant bot token invalid: %w", loginErr)
 				}
 				if d, ok := tgerr.AsFloodWait(loginErr); ok {
-					c.logger.Warn("assistant: flood wait during bot login", zap.Duration("wait", d))
+					c.logger.Warn("assistant: flood wait during bot login",
+						logging.Component("assistant"),
+						logging.Operation("login"),
+						logging.Event("bot_login_flood_wait"),
+						logging.Duration("wait", d),
+					)
 					select {
 					case <-ctx.Done():
 						return ctx.Err()
@@ -371,8 +382,11 @@ func (c *AssistantClient) Start(ctx context.Context) error {
 				}
 				if tgerr.Is(loginErr, "RPC_CALL_FAIL") || tgerr.IsCode(loginErr, 500) {
 					c.logger.Warn("assistant: transient error during bot login, retrying",
-						zap.Error(loginErr),
-						zap.Int("attempt", attempt+1),
+						logging.Component("assistant"),
+						logging.Operation("login"),
+						logging.Event("bot_login_retry"),
+						logging.Error(loginErr),
+						logging.Int("attempt", attempt+1),
 					)
 					select {
 					case <-ctx.Done():
@@ -386,8 +400,11 @@ func (c *AssistantClient) Start(ctx context.Context) error {
 			if loginErr != nil {
 				if tgerr.Is(loginErr, "RPC_CALL_FAIL") || tgerr.IsCode(loginErr, 500) {
 					c.logger.Error("assistant: Telegram returned RPC_CALL_FAIL (500). If your bot token is expired, revoked, or registered on another datacenter, please verify BOT_TOKEN in .env or regenerate it via @BotFather",
-						zap.Error(loginErr),
-						zap.Int("dc", dc),
+						logging.Component("assistant"),
+						logging.Operation("login"),
+						logging.Event("bot_login_rpc_fail"),
+						logging.Error(loginErr),
+						logging.Int("dc", dc),
 					)
 				}
 				return fmt.Errorf("assistant bot authorization after retries: %w", loginErr)
@@ -409,8 +426,11 @@ func (c *AssistantClient) Start(ctx context.Context) error {
 			if inlineErr := inlineCapability(user); inlineErr != nil {
 				c.logger.Warn(
 					"assistant: inline capability unavailable",
-					zap.Error(inlineErr),
-					zap.String("remediation", "enable inline mode with @BotFather /setinline, then restart Goultroid"),
+					logging.Component("assistant"),
+					logging.Operation("startup"),
+					logging.Event("inline_capability_unavailable"),
+					logging.Error(inlineErr),
+					logging.String("remediation", "enable inline mode with @BotFather /setinline, then restart Goultroid"),
 				)
 			}
 			c.mu.Lock()
@@ -423,12 +443,22 @@ func (c *AssistantClient) Start(ctx context.Context) error {
 			// presentation API failure never prevents the bot from starting.
 			if c.cmdRouter != nil {
 				if err := command.RegisterTelegramCommandMenu(ctx, managedAPI, c.cmdRouter.CoreRouter()); err != nil {
-					c.logger.Warn("assistant: failed to register Telegram command menu", zap.Error(err))
+					c.logger.Warn("assistant: failed to register Telegram command menu",
+						logging.Component("assistant"),
+						logging.Operation("startup"),
+						logging.Event("command_menu_register_failed"),
+						logging.Error(err),
+					)
 				}
 			}
 
 			c.lifecycle.SetState(StateRunning)
-			c.logger.Info("assistant client running", zap.String("username", user.Username))
+			c.logger.Info("assistant client running",
+				logging.Component("assistant"),
+				logging.Operation("startup"),
+				logging.Event("assistant_running"),
+				logging.String("username", user.Username),
+			)
 			close(ready)
 			return updateMgr.Run(ctx, tdClient.API(), user.ID, updates.AuthOptions{IsBot: true})
 		})
@@ -440,7 +470,12 @@ func (c *AssistantClient) Start(ctx context.Context) error {
 			c.lastError = err
 			c.mu.Unlock()
 			c.lifecycle.SetState(StateFailed)
-			c.logger.Error("assistant client stopped with an error", zap.Error(err))
+			c.logger.Error("assistant client stopped with an error",
+				logging.Component("assistant"),
+				logging.Operation("run"),
+				logging.Event("assistant_stopped_error"),
+				logging.Error(err),
+			)
 		} else {
 			c.lifecycle.SetState(StateStopped)
 		}
@@ -502,7 +537,11 @@ func (c *AssistantClient) Stop(ctx context.Context) error {
 		c.lifecycle.SetState(StateStopped)
 		return nil
 	case <-ctx.Done():
-		c.logger.Warn("assistant: shutdown timed out waiting for client loop")
+		c.logger.Warn("assistant: shutdown timed out waiting for client loop",
+			logging.Component("assistant"),
+			logging.Operation("shutdown"),
+			logging.Event("assistant_shutdown_timeout"),
+		)
 		return ctx.Err()
 	}
 }

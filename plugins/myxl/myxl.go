@@ -16,11 +16,11 @@ import (
 	"github.com/inipew/goultroid/internal/assistant/interaction"
 	"github.com/inipew/goultroid/internal/core"
 	"github.com/inipew/goultroid/internal/execution"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/platform/filesystem"
 	"github.com/inipew/goultroid/internal/plugin"
 	"github.com/inipew/goultroid/internal/services/userlog"
 	"github.com/inipew/goultroid/internal/tasks"
-	"go.uber.org/zap"
 )
 
 var _ execution.CapabilityProvider = (*Plugin)(nil)
@@ -40,7 +40,7 @@ type Plugin struct {
 	jobsClient     plugin.JobClient
 	scheduleClient plugin.ScheduleClient
 	maintRunning   atomic.Bool
-	logger         *zap.Logger
+	logger         logging.Logger
 	ownerID        int64
 	msgSvcFunc     func() core.MessageServicer
 	peerResolver   core.PeerResolver

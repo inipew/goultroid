@@ -10,13 +10,13 @@ import (
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/core"
 	"github.com/inipew/goultroid/internal/idempotency"
-	"go.uber.org/zap"
+	"github.com/inipew/goultroid/internal/logging"
 )
 
 func TestDispatcher_IdempotencyAndEventPublish(t *testing.T) {
 	router := core.NewRouter(".")
 	perms := core.NewPermissions(12345, nil)
-	d := NewDispatcher(router, perms, nil, zap.NewNop())
+	d := NewDispatcher(router, perms, nil, logging.Nop())
 
 	bus := core.NewEventBus()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -113,7 +113,7 @@ func TestDispatcher_IdempotencyFailureFailsClosedForCommand(t *testing.T) {
 		t.Fatalf("register command: %v", err)
 	}
 
-	d := NewDispatcher(router, core.NewPermissions(1, nil), nil, zap.NewNop())
+	d := NewDispatcher(router, core.NewPermissions(1, nil), nil, logging.Nop())
 	d.SetIdempotency(idempotency.NewManager(time.Minute, failingIdempotencyRepository{err: errors.New("db unavailable")}))
 
 	msg := &tg.Message{ID: 7, Out: true, PeerID: &tg.PeerChat{ChatID: 10}, Message: ".mutate"}
@@ -126,7 +126,7 @@ func TestDispatcher_IdempotencyFailureFailsClosedForCommand(t *testing.T) {
 }
 
 func TestDispatcher_IdempotencyFailureFailsOpenForPlainMessage(t *testing.T) {
-	d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, zap.NewNop())
+	d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, logging.Nop())
 	d.SetIdempotency(idempotency.NewManager(time.Minute, failingIdempotencyRepository{err: errors.New("db unavailable")}))
 
 	var called atomic.Bool
@@ -145,7 +145,7 @@ func TestDispatcher_IdempotencyFailureFailsOpenForPlainMessage(t *testing.T) {
 }
 
 func TestDispatcher_CallbackIdempotencyFailureFailsClosed(t *testing.T) {
-	d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, zap.NewNop())
+	d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, logging.Nop())
 	d.SetIdempotency(idempotency.NewManager(time.Minute, failingIdempotencyRepository{err: errors.New("db unavailable")}))
 	svc := newCallbackRecordingService()
 	d.SetService(svc)

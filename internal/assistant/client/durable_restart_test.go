@@ -15,8 +15,8 @@ import (
 	rootinteraction "github.com/inipew/goultroid/internal/interaction"
 	"github.com/inipew/goultroid/internal/interaction/orchestration"
 	interactionsqlite "github.com/inipew/goultroid/internal/interaction/sqlite"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/tasks"
-	"go.uber.org/zap"
 )
 
 type durableShellGeneration struct {
@@ -66,7 +66,7 @@ func newDurableShellGeneration(
 		_ = runtime.Close()
 		t.Fatalf("new shell orchestration engine: %v", err)
 	}
-	client := NewAssistantClient(1, "hash", "token", zap.NewNop())
+	client := NewAssistantClient(1, "hash", "token", logging.Nop())
 	client.SetOwner(7, nil)
 	client.SetInteractionFoundation(registry, runtime, dispatcher)
 	client.interactionIngress = &interactionIngress{engine: engine, ack: newInteractionPresentationServicer(nil)}

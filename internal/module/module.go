@@ -8,6 +8,7 @@ import (
 	"github.com/inipew/goultroid/internal/core"
 	"github.com/inipew/goultroid/internal/database"
 	"github.com/inipew/goultroid/internal/jobs"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/platform/audit"
 	"github.com/inipew/goultroid/internal/platform/filesystem"
 	"github.com/inipew/goultroid/internal/platform/network"
@@ -24,7 +25,6 @@ import (
 	userlogSvc "github.com/inipew/goultroid/internal/services/userlog"
 	"github.com/inipew/goultroid/internal/settings"
 	"github.com/inipew/goultroid/internal/taskengine"
-	"go.uber.org/zap"
 )
 
 // Manifest is the unified declaration of identity, capabilities, dependencies, and metadata.
@@ -117,13 +117,21 @@ type PlatformRuntime struct {
 // locator or map[string]any.
 type Runtime struct {
 	OwnerID   int64
-	Logger    *zap.Logger
+	Logger    logging.Logger
 	StartTime time.Time
 
 	CoreRuntime
 	TelegramRuntime
 	ServiceRuntime
 	PlatformRuntime
+}
+
+// LoggerOrNop returns rt.Logger if non-nil, or logging.Nop() otherwise.
+func (rt *Runtime) LoggerOrNop() logging.Logger {
+	if rt != nil && rt.Logger != nil {
+		return rt.Logger
+	}
+	return logging.Nop()
 }
 
 // RegisterPlugin registers a plugin under the module's manifest with capability gating.

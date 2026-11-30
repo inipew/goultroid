@@ -10,8 +10,8 @@ import (
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/core"
 	"github.com/inipew/goultroid/internal/idempotency"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/tasks"
-	"go.uber.org/zap"
 )
 
 type retryAdmissionTaskClient struct {
@@ -50,7 +50,7 @@ func newRetryCommandDispatcher(t *testing.T, client tasks.Client) (*Dispatcher, 
 		t.Fatalf("register retry command: %v", err)
 	}
 
-	d := NewDispatcher(router, core.NewPermissions(100, nil), nil, zap.NewNop())
+	d := NewDispatcher(router, core.NewPermissions(100, nil), nil, logging.Nop())
 	d.SetSelfID(100)
 	d.SetTasks(client)
 	mgr := idempotency.NewManager(time.Minute)

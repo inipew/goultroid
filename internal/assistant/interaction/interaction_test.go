@@ -9,7 +9,7 @@ import (
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/assistant/interaction"
 	"github.com/inipew/goultroid/internal/core"
-	"go.uber.org/zap"
+	"github.com/inipew/goultroid/internal/logging"
 )
 
 type mockTelegramAPI struct {
@@ -107,7 +107,7 @@ func (m *mockTelegramAPI) MessagesEditInlineBotMessage(ctx context.Context, req 
 
 func TestClientInteraction_Answer(t *testing.T) {
 	mockAPI := &mockTelegramAPI{}
-	ci := interaction.NewClientInteraction(mockAPI, zap.NewNop())
+	ci := interaction.NewClientInteraction(mockAPI, logging.Nop())
 	ctx := context.Background()
 
 	if err := ci.Answer(ctx, 12345, "Hello alert", true); err != nil {
@@ -120,7 +120,7 @@ func TestClientInteraction_Answer(t *testing.T) {
 
 func TestClientInteraction_Delete_UserChat(t *testing.T) {
 	mockAPI := &mockTelegramAPI{}
-	ci := interaction.NewClientInteraction(mockAPI, zap.NewNop())
+	ci := interaction.NewClientInteraction(mockAPI, logging.Nop())
 	ctx := context.Background()
 
 	target := interaction.NewMessageTarget(&tg.InputPeerUser{UserID: 100}, 55, 100, 200)
@@ -134,7 +134,7 @@ func TestClientInteraction_Delete_UserChat(t *testing.T) {
 
 func TestClientInteraction_Delete_Channel(t *testing.T) {
 	mockAPI := &mockTelegramAPI{}
-	ci := interaction.NewClientInteraction(mockAPI, zap.NewNop())
+	ci := interaction.NewClientInteraction(mockAPI, logging.Nop())
 	ctx := context.Background()
 
 	target := interaction.NewMessageTarget(&tg.InputPeerChannel{ChannelID: 777, AccessHash: 888}, 99, 777, 200)
@@ -154,7 +154,7 @@ func TestClientInteraction_Delete_Idempotent(t *testing.T) {
 	mockAPI := &mockTelegramAPI{
 		deleteErr: errors.New("rpc error code 400: MESSAGE_ID_INVALID"),
 	}
-	ci := interaction.NewClientInteraction(mockAPI, zap.NewNop())
+	ci := interaction.NewClientInteraction(mockAPI, logging.Nop())
 	ctx := context.Background()
 
 	target := interaction.NewMessageTarget(&tg.InputPeerUser{UserID: 100}, 55, 100, 200)
@@ -166,7 +166,7 @@ func TestClientInteraction_Delete_Idempotent(t *testing.T) {
 
 func TestClientInteraction_GetMessage(t *testing.T) {
 	mockAPI := &mockTelegramAPI{}
-	ci := interaction.NewClientInteraction(mockAPI, zap.NewNop())
+	ci := interaction.NewClientInteraction(mockAPI, logging.Nop())
 	ctx := context.Background()
 
 	userTarget := interaction.NewMessageTarget(&tg.InputPeerUser{UserID: 100}, 10, 100, 200)
@@ -184,7 +184,7 @@ func TestClientInteraction_GetMessage(t *testing.T) {
 
 func TestClientInteraction_Edit(t *testing.T) {
 	mockAPI := &mockTelegramAPI{}
-	ci := interaction.NewClientInteraction(mockAPI, zap.NewNop())
+	ci := interaction.NewClientInteraction(mockAPI, logging.Nop())
 	ctx := context.Background()
 
 	target := interaction.NewMessageTarget(&tg.InputPeerUser{UserID: 100}, 55, 100, 200)
@@ -198,7 +198,7 @@ func TestClientInteraction_Edit(t *testing.T) {
 
 func TestInlineInteraction(t *testing.T) {
 	mockAPI := &mockTelegramAPI{}
-	ci := interaction.NewClientInteraction(mockAPI, zap.NewNop())
+	ci := interaction.NewClientInteraction(mockAPI, logging.Nop())
 	inlineInter := ci.AsInline()
 	ctx := context.Background()
 
@@ -239,7 +239,7 @@ func TestClientInteraction_StalePeerRecovery(t *testing.T) {
 	mockAPI := &mockTelegramAPI{
 		editErr: errors.New("rpc error code 400: ACCESS_HASH_INVALID"),
 	}
-	ci := interaction.NewClientInteraction(mockAPI, zap.NewNop())
+	ci := interaction.NewClientInteraction(mockAPI, logging.Nop())
 	userPeer := &tg.InputPeerUser{UserID: 12345, AccessHash: 999}
 	reResolver := &fakePeerReResolver{
 		newPeer: &tg.InputPeerUser{UserID: 12345, AccessHash: 1000},
@@ -267,7 +267,7 @@ func TestClientInteraction_StalePeerRecovery(t *testing.T) {
 
 func TestParseHTML_SanitizeEntities(t *testing.T) {
 	mockAPI := &mockTelegramAPI{}
-	ci := interaction.NewClientInteraction(mockAPI, zap.NewNop())
+	ci := interaction.NewClientInteraction(mockAPI, logging.Nop())
 	ctx := context.Background()
 
 	target := interaction.NewMessageTarget(&tg.InputPeerUser{UserID: 100}, 55, 100, 200)
@@ -304,7 +304,7 @@ func TestClientInteraction_CopyTextMessageWithRandomIDSendsBotAuthoredCopy(t *te
 		},
 		sendMsgResult: &tg.UpdateShortSentMessage{ID: 303},
 	}
-	ci := interaction.NewClientInteraction(mockAPI, zap.NewNop())
+	ci := interaction.NewClientInteraction(mockAPI, logging.Nop())
 	sourcePeer := &tg.InputPeerUser{UserID: 7, AccessHash: 70}
 	targetPeer := &tg.InputPeerUser{UserID: 42, AccessHash: 420}
 
@@ -350,7 +350,7 @@ func TestClientInteraction_CopyTextMessageRejectsMedia(t *testing.T) {
 			},
 		},
 	}
-	ci := interaction.NewClientInteraction(mockAPI, zap.NewNop())
+	ci := interaction.NewClientInteraction(mockAPI, logging.Nop())
 	_, err := ci.CopyTextMessageWithRandomID(
 		context.Background(),
 		interaction.NewMessageTarget(&tg.InputPeerUser{UserID: 7, AccessHash: 70}, 77, 7, 0),
@@ -378,7 +378,7 @@ func TestClientInteraction_CopyMessageTreatsWebPagePreviewAsText(t *testing.T) {
 		},
 		sendMsgResult: &tg.UpdateShortSentMessage{ID: 302},
 	}
-	ci := interaction.NewClientInteraction(mockAPI, zap.NewNop())
+	ci := interaction.NewClientInteraction(mockAPI, logging.Nop())
 	msg, err := ci.CopyMessageWithRandomID(
 		context.Background(),
 		interaction.NewMessageTarget(&tg.InputPeerUser{UserID: 7, AccessHash: 70}, 76, 7, 0),
@@ -412,7 +412,7 @@ func TestClientInteraction_CopyMessageWithRandomIDCopiesPhotoReference(t *testin
 		},
 		sendMediaResult: &tg.UpdateShortSentMessage{ID: 304},
 	}
-	ci := interaction.NewClientInteraction(mockAPI, zap.NewNop())
+	ci := interaction.NewClientInteraction(mockAPI, logging.Nop())
 	msg, err := ci.CopyMessageWithRandomID(
 		context.Background(),
 		interaction.NewMessageTarget(&tg.InputPeerUser{UserID: 7, AccessHash: 70}, 77, 7, 0),
@@ -457,7 +457,7 @@ func TestClientInteraction_CopyMessageWithRandomIDCopiesDocumentReference(t *tes
 		},
 		sendMediaResult: &tg.UpdateShortSentMessage{ID: 305},
 	}
-	ci := interaction.NewClientInteraction(mockAPI, zap.NewNop())
+	ci := interaction.NewClientInteraction(mockAPI, logging.Nop())
 	msg, err := ci.CopyMessageWithRandomID(
 		context.Background(),
 		interaction.NewMessageTarget(&tg.InputPeerUser{UserID: 7, AccessHash: 70}, 78, 7, 0),
@@ -499,7 +499,7 @@ func TestClientInteraction_CopyMessageRejectsSelfDestructingMedia(t *testing.T) 
 			},
 		},
 	}
-	ci := interaction.NewClientInteraction(mockAPI, zap.NewNop())
+	ci := interaction.NewClientInteraction(mockAPI, logging.Nop())
 	_, err := ci.CopyMessageWithRandomID(
 		context.Background(),
 		interaction.NewMessageTarget(&tg.InputPeerUser{UserID: 7, AccessHash: 70}, 80, 7, 0),
@@ -523,7 +523,7 @@ func TestClientInteraction_CopyMessageRejectsUnsupportedMediaWithoutSideEffect(t
 			},
 		},
 	}
-	ci := interaction.NewClientInteraction(mockAPI, zap.NewNop())
+	ci := interaction.NewClientInteraction(mockAPI, logging.Nop())
 	_, err := ci.CopyMessageWithRandomID(
 		context.Background(),
 		interaction.NewMessageTarget(&tg.InputPeerUser{UserID: 7, AccessHash: 70}, 79, 7, 0),
@@ -541,7 +541,7 @@ func TestClientInteraction_CopyMessageRejectsUnsupportedMediaWithoutSideEffect(t
 
 func TestClientInteraction_ForwardMessageWithRandomID(t *testing.T) {
 	mockAPI := &mockTelegramAPI{}
-	ci := interaction.NewClientInteraction(mockAPI, zap.NewNop())
+	ci := interaction.NewClientInteraction(mockAPI, logging.Nop())
 	from := &tg.InputPeerUser{UserID: 42, AccessHash: 420}
 	to := &tg.InputPeerUser{UserID: 7, AccessHash: 70}
 
@@ -568,7 +568,7 @@ func TestClientInteraction_ForwardExtractsMessageFromUpdatesCombined(t *testing.
 			},
 		},
 	}
-	ci := interaction.NewClientInteraction(mockAPI, zap.NewNop())
+	ci := interaction.NewClientInteraction(mockAPI, logging.Nop())
 	msg, err := ci.ForwardMessageWithRandomID(
 		context.Background(),
 		&tg.InputPeerUser{UserID: 42, AccessHash: 420},
@@ -586,7 +586,7 @@ func TestClientInteraction_ForwardExtractsMessageFromUpdatesCombined(t *testing.
 
 func TestClientInteraction_SendMedia(t *testing.T) {
 	mockAPI := &mockTelegramAPI{}
-	ci := interaction.NewClientInteraction(mockAPI, zap.NewNop())
+	ci := interaction.NewClientInteraction(mockAPI, logging.Nop())
 	ctx := context.Background()
 
 	// 1. Without sender/uploader configured -> core.ErrUnsupported
@@ -619,7 +619,7 @@ func (f *fakeUploader) FromPath(ctx context.Context, path string) (tg.InputFileC
 
 func TestClientInteraction_SendMessageContextPreservesForumTopic(t *testing.T) {
 	mockAPI := &mockTelegramAPI{}
-	ci := interaction.NewClientInteraction(mockAPI, zap.NewNop())
+	ci := interaction.NewClientInteraction(mockAPI, logging.Nop())
 	peer := &tg.InputPeerChannel{ChannelID: 77, AccessHash: 88}
 
 	if _, err := ci.SendMessageContext(

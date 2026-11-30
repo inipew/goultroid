@@ -11,7 +11,7 @@ import (
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/core"
 	"github.com/inipew/goultroid/internal/idempotency"
-	"go.uber.org/zap"
+	"github.com/inipew/goultroid/internal/logging"
 	_ "modernc.org/sqlite"
 )
 
@@ -97,7 +97,7 @@ func (s *callbackNativeStub) HandleCallback(context.Context, *core.CallbackQuery
 }
 
 func newCallbackClaimDispatcher(native NativeInteractionDispatcher) (*Dispatcher, *idempotency.Manager, *callbackRecordingService) {
-	d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, zap.NewNop())
+	d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, logging.Nop())
 	mgr := idempotency.NewManager(time.Minute)
 	d.SetIdempotency(mgr)
 	d.SetNativeInteractions(native)

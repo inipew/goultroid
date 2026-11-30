@@ -21,9 +21,9 @@ import (
 	"github.com/inipew/goultroid/internal/config"
 	"github.com/inipew/goultroid/internal/core"
 	"github.com/inipew/goultroid/internal/database"
+	"github.com/inipew/goultroid/internal/logging"
 	presentationselfinline "github.com/inipew/goultroid/internal/presentation/selfinline"
 	presentationtelegram "github.com/inipew/goultroid/internal/presentation/telegram"
-	"go.uber.org/zap"
 )
 
 // Client wraps the gotd MTProto Telegram client and manages updates and authentication.
@@ -35,7 +35,7 @@ type Client struct {
 	peerManager *peers.Manager
 	peerStorage *PeerStorage
 	executor    *RPCExecutor
-	logger      *zap.Logger
+	logger      logging.Logger
 	ready       chan struct{}
 	readyOnce   sync.Once
 }
@@ -125,7 +125,10 @@ func (t terminalAuth) Code(ctx context.Context, sentCode *tg.AuthSentCode) (stri
 }
 
 // NewClient creates and configures a new Telegram client instance.
-func NewClient(cfg *config.Config, dispatcher *Dispatcher, db *database.DB, logger *zap.Logger) (*Client, error) {
+func NewClient(cfg *config.Config, dispatcher *Dispatcher, db *database.DB, logger logging.Logger) (*Client, error) {
+	if logger == nil {
+		logger = logging.Nop()
+	}
 	if cfg == nil {
 		return nil, errors.New("config is nil")
 	}
@@ -191,6 +194,7 @@ func NewClient(cfg *config.Config, dispatcher *Dispatcher, db *database.DB, logg
 		Limiter:       limiter,
 		DefaultPolicy: defaultExecutorPolicy(),
 		Metrics:       NewInMemoryRPCMetrics(),
+		Logger:        logger.Named("rpc"),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("initialize rpc executor: %w", err)
@@ -286,7 +290,7 @@ func (c *Client) PreloadDialogs(ctx context.Context) error {
 	})
 	if err != nil {
 		if c.logger != nil {
-			c.logger.Warn("failed to preload dialogs for channel access hashes", zap.Error(err))
+			c.logger.Warn("failed to preload dialogs for channel access hashes", logging.Error(err))
 		}
 		return err
 	}
@@ -337,7 +341,7 @@ func (c *Client) Run(ctx context.Context) error {
 		resolver := NewResolverWithContextAndExecutor(ctx, c.raw.API(), c.peerManager, defaultResolverCacheConfig(), c.executor)
 		defer func() {
 			if err := resolver.Close(); err != nil && c.logger != nil {
-				c.logger.Warn("close Telegram resolver", zap.Error(err))
+				c.logger.Warn("close Telegram resolver", logging.Error(err))
 			}
 		}()
 		if c.logger != nil {
@@ -376,15 +380,15 @@ func (c *Client) Run(ctx context.Context) error {
 
 		if c.peerManager != nil {
 			if err := c.peerManager.Init(ctx); err != nil && c.logger != nil {
-				c.logger.Warn("failed to initialize peer manager", zap.Error(err))
+				c.logger.Warn("failed to initialize peer manager", logging.Error(err))
 			}
 		}
 
 		if c.logger != nil {
 			c.logger.Info("connected to Telegram",
-				zap.String("name", me.FirstName+" "+me.LastName),
-				zap.String("username", me.Username),
-				zap.Int64("id", me.ID),
+				logging.String("name", me.FirstName+" "+me.LastName),
+				logging.String("username", me.Username),
+				logging.Int64("id", me.ID),
 			)
 		}
 
@@ -414,7 +418,7 @@ type restartNotifierService interface {
 	EditMessage(context.Context, tg.InputPeerClass, int, string) error
 }
 
-func notifyRestartState(ctx context.Context, svc restartNotifierService, logger *zap.Logger) error {
+func notifyRestartState(ctx context.Context, svc restartNotifierService, logger logging.Logger) error {
 	restartPath := "data/restart.json"
 	data, err := os.ReadFile(restartPath)
 	if err != nil {
@@ -482,8 +486,8 @@ func notifyRestartState(ctx context.Context, svc restartNotifierService, logger 
 		if _, sendErr := svc.SendMessage(ctx, peer, msg); sendErr != nil {
 			if logger != nil {
 				logger.Warn("failed to send/edit restart confirmation message",
-					zap.NamedError("editErr", editErr),
-					zap.NamedError("sendErr", sendErr),
+					logging.NamedError("editErr", editErr),
+					logging.NamedError("sendErr", sendErr),
 				)
 			}
 			return errors.Join(editErr, sendErr)

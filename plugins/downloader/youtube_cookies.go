@@ -14,7 +14,7 @@ import (
 
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/core"
-	"go.uber.org/zap"
+	"github.com/inipew/goultroid/internal/logging"
 )
 
 const (
@@ -67,7 +67,12 @@ func (p *Plugin) handleYouTubeCookiesCommand(ctx *core.Context) error {
 
 	// 1. Self-chat numeric gate MUST run before GetReply, media inspection, or DownloadMedia.
 	if !isAuthorizedCookieSelfChat(ctx) {
-		p.getLogger().Warn("downloader: rejected unauthorized ytcookies access")
+		p.getLogger().Warn("downloader: rejected unauthorized ytcookies access",
+			logging.Component("downloader"),
+			logging.Operation("cookies"),
+			logging.Event("cookies_unauthorized"),
+			logging.Correlation(logging.CorrelationID(ctx.Ctx)),
+		)
 		if ctx != nil {
 			_ = ctx.EditOrReply(downloaderTR(locale, "downloader.cookies.unauthorized"))
 		}
@@ -110,7 +115,12 @@ func (p *Plugin) handleYouTubeCookiesCommand(ctx *core.Context) error {
 		// Incoming messages must prove SenderID == OwnerID.
 		if !replied.IsOutgoing {
 			if replied.SenderID == 0 || replied.SenderID != ctx.Perms.OwnerID {
-				p.getLogger().Warn("downloader: rejected ytcookies reply from non-owner")
+				p.getLogger().Warn("downloader: rejected ytcookies reply from non-owner",
+					logging.Component("downloader"),
+					logging.Operation("cookies"),
+					logging.Event("cookies_non_owner_reply"),
+					logging.Correlation(logging.CorrelationID(ctx.Ctx)),
+				)
 				_ = ctx.EditOrReply(downloaderTR(locale, "downloader.cookies.unauthorized"))
 				return core.ErrPermissionDenied
 			}
@@ -135,18 +145,35 @@ func (p *Plugin) handleYouTubeCookiesCommand(ctx *core.Context) error {
 	// 4. Download into scoped temp dir with unconditional defer cleanup.
 	tmpDir, err := p.files.CreateTempDir("ytcookies-ingest-*")
 	if err != nil {
-		p.getLogger().Warn("downloader: create ytcookies temp dir failed", zap.String("category", "temp_dir_create"))
+		p.getLogger().Warn("downloader: create ytcookies temp dir failed",
+			logging.Component("downloader"),
+			logging.Operation("cookies"),
+			logging.Event("cookies_temp_dir_failed"),
+			logging.Correlation(logging.CorrelationID(ctx.Ctx)),
+			logging.String("category", "temp_dir_create"),
+		)
 		return ctx.EditOrReply(downloaderTR(locale, "downloader.cookies.storage_unavailable"))
 	}
 	defer func() {
 		if rmErr := p.files.RemoveTempDir(tmpDir); rmErr != nil {
-			p.getLogger().Warn("downloader: remove ytcookies temp dir failed", zap.String("category", "temp_dir_cleanup"))
+			p.getLogger().Warn("downloader: remove ytcookies temp dir failed",
+				logging.Component("downloader"),
+				logging.Operation("cookies"),
+				logging.Event("cookies_temp_dir_cleanup_failed"),
+				logging.String("category", "temp_dir_cleanup"),
+			)
 		}
 	}()
 
 	downloadedPath, err := ctx.DownloadMedia(tmpDir)
 	if err != nil {
-		p.getLogger().Warn("downloader: download ytcookies document failed", zap.String("category", "telegram_download"))
+		p.getLogger().Warn("downloader: download ytcookies document failed",
+			logging.Component("downloader"),
+			logging.Operation("cookies"),
+			logging.Event("cookies_download_failed"),
+			logging.Correlation(logging.CorrelationID(ctx.Ctx)),
+			logging.String("category", "telegram_download"),
+		)
 		// Do not delete upload source on transient download failure so the owner can retry.
 		return ctx.EditOrReply(downloaderTR(locale, "downloader.cookies.download_failed"))
 	}
@@ -162,15 +189,26 @@ func (p *Plugin) handleYouTubeCookiesCommand(ctx *core.Context) error {
 	}
 
 	if valErr := parseAndValidateYouTubeCookies(raw, time.Now()); valErr != nil {
-		p.getLogger().Warn("downloader: ytcookies validation failed", zap.String("reason", valErr.Error()))
-		deleted := p.deleteCookieMessages(ctx, msgIDsToDelete)
 		key := cookieValidationErrorKey(valErr)
+		p.getLogger().Warn("downloader: ytcookies validation failed",
+			logging.Component("downloader"),
+			logging.Operation("cookies"),
+			logging.Event("cookies_validation_failed"),
+			logging.Correlation(logging.CorrelationID(ctx.Ctx)),
+			logging.String("category", key),
+		)
+		deleted := p.deleteCookieMessages(ctx, msgIDsToDelete)
 		return replyCookieResult(ctx, locale, key, deleted)
 	}
 
 	// 5. Fail-closed: storage sink MUST exist and succeed BEFORE deleting upload messages.
 	if p.cookieSink == nil {
-		p.getLogger().Warn("downloader: ytcookies sink unavailable")
+		p.getLogger().Warn("downloader: ytcookies sink unavailable",
+			logging.Component("downloader"),
+			logging.Operation("cookies"),
+			logging.Event("cookies_sink_unavailable"),
+			logging.Correlation(logging.CorrelationID(ctx.Ctx)),
+		)
 		return ctx.EditOrReply(downloaderTR(locale, "downloader.cookies.storage_unavailable"))
 	}
 
@@ -182,7 +220,11 @@ func (p *Plugin) handleYouTubeCookiesCommand(ctx *core.Context) error {
 	dirSyncUnconfirmed := errors.Is(saveErr, errCookieDirSyncUnconfirmed)
 	if saveErr != nil && !dirSyncUnconfirmed {
 		p.getLogger().Warn("downloader: save validated cookies failed",
-			zap.String("category", cookieSnapshotErrorCategory(saveErr)),
+			logging.Component("downloader"),
+			logging.Operation("cookies"),
+			logging.Event("cookies_save_failed"),
+			logging.Correlation(logging.CorrelationID(saveCtx)),
+			logging.String("category", cookieSnapshotErrorCategory(saveErr)),
 		)
 		return ctx.EditOrReply(downloaderTR(locale, "downloader.cookies.storage_unavailable"))
 	}
@@ -190,7 +232,12 @@ func (p *Plugin) handleYouTubeCookiesCommand(ctx *core.Context) error {
 	// 6. Only after replacement is committed, attempt Telegram message deletion.
 	deleted := p.deleteCookieMessages(ctx, msgIDsToDelete)
 	if dirSyncUnconfirmed {
-		p.getLogger().Warn("downloader: ytcookies replaced with unconfirmed dir sync")
+		p.getLogger().Warn("downloader: ytcookies replaced with unconfirmed dir sync",
+			logging.Component("downloader"),
+			logging.Operation("cookies"),
+			logging.Event("cookies_dir_sync_unconfirmed"),
+			logging.Correlation(logging.CorrelationID(saveCtx)),
+		)
 		return replyCookieResult(ctx, locale, "downloader.cookies.accepted_dir_sync_unconfirmed", deleted)
 	}
 	if deleted {
@@ -232,10 +279,21 @@ func (p *Plugin) handleYouTubeCookiesDelete(ctx *core.Context, locale string) er
 	deleted, err := p.cookieStore.Delete(opCtx)
 	if err != nil {
 		if errors.Is(err, errCookieDeleteDirSyncUnconfirmed) {
-			p.getLogger().Warn("downloader: ytcookies deleted with unconfirmed dir sync")
+			p.getLogger().Warn("downloader: ytcookies deleted with unconfirmed dir sync",
+				logging.Component("downloader"),
+				logging.Operation("cookies"),
+				logging.Event("cookies_delete_dir_sync_unconfirmed"),
+				logging.Correlation(logging.CorrelationID(opCtx)),
+			)
 			return ctx.EditOrReply(downloaderTR(locale, "downloader.cookies.deleted_dir_sync_unconfirmed"))
 		}
-		p.getLogger().Warn("downloader: delete ytcookies failed", zap.String("category", "delete_failed"))
+		p.getLogger().Warn("downloader: delete ytcookies failed",
+			logging.Component("downloader"),
+			logging.Operation("cookies"),
+			logging.Event("cookies_delete_failed"),
+			logging.Correlation(logging.CorrelationID(opCtx)),
+			logging.String("category", "delete_failed"),
+		)
 		return ctx.EditOrReply(downloaderTR(locale, "downloader.cookies.delete_failed"))
 	}
 	if !deleted {
@@ -259,7 +317,12 @@ func (p *Plugin) deleteCookieMessages(ctx *core.Context, msgIDs []int) bool {
 	delCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if err := ctx.Telegram.MessageActions.DeleteMessage(delCtx, ctx.PeerID, msgIDs); err != nil {
-		p.getLogger().Warn("downloader: failed to delete uploaded cookie messages", zap.Int("count", len(msgIDs)))
+		p.getLogger().Warn("downloader: failed to delete uploaded cookie messages",
+			logging.Component("downloader"),
+			logging.Operation("cookies"),
+			logging.Event("cookies_message_delete_failed"),
+			logging.Int("count", len(msgIDs)),
+		)
 		return false
 	}
 	return true

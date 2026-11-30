@@ -11,10 +11,10 @@ import (
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/core"
 	"github.com/inipew/goultroid/internal/database"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/plugin"
 	"github.com/inipew/goultroid/internal/taskengine"
 	"github.com/inipew/goultroid/internal/telegram"
-	"go.uber.org/zap"
 )
 
 type a2bBlockedWelcomeService struct {
@@ -69,7 +69,7 @@ func TestA2BManagedWelcomeDoesNotDelayCommandsAndCancelsOnReload(t *testing.T) {
 	defer func() { close(svc.release) }()
 	repo := NewSQLiteRepository(db)
 	router := core.NewRouter(".")
-	dispatcher := telegram.NewDispatcher(router, core.NewPermissions(ownerID, nil), nil, zap.NewNop())
+	dispatcher := telegram.NewDispatcher(router, core.NewPermissions(ownerID, nil), nil, logging.Nop())
 	dispatcher.SetTasks(engine)
 	dispatcher.SetSelfID(ownerID)
 	dispatcher.SetService(svc)

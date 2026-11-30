@@ -13,6 +13,7 @@ import (
 
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/core"
+	"github.com/inipew/goultroid/internal/logging/zaplog"
 	"github.com/inipew/goultroid/internal/plugin"
 	"github.com/inipew/goultroid/internal/services/localization"
 	"go.uber.org/zap"
@@ -822,7 +823,7 @@ func TestYouTubeCookiesStatusDeleteReplaceAndSecurityAudit(t *testing.T) {
 
 	coreObs, logs := observer.New(zap.WarnLevel)
 	p := New()
-	p.SetLogger(zap.New(coreObs))
+	p.SetLogger(zaplog.Wrap(zap.New(coreObs)))
 	p.files = scope
 	p.cookieStore = store
 	p.cookieSink = store

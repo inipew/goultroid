@@ -9,7 +9,7 @@ import (
 	"github.com/inipew/goultroid/internal/assistant/command"
 	"github.com/inipew/goultroid/internal/core"
 	"github.com/inipew/goultroid/internal/execution"
-	"go.uber.org/zap"
+	"github.com/inipew/goultroid/internal/logging"
 )
 
 type p7fCommandStateStore struct {
@@ -82,7 +82,7 @@ func TestP7FGroupStateWriteRevalidatesAgainImmediatelyBeforePersistence(t *testi
 		},
 	}
 	state := &p7fCommandStateStore{}
-	router := command.NewRouter(zap.NewNop())
+	router := command.NewRouter(logging.Nop())
 	router.SetTasks(taskClient)
 	router.SetGroupRoleResolver(roles)
 	router.SetGroupStateStore(state)
@@ -145,7 +145,7 @@ func TestP7FGroupStateWriteStopsWhenRoleRevokedBeforePersistence(t *testing.T) {
 		},
 	}
 	state := &p7fCommandStateStore{}
-	router := command.NewRouter(zap.NewNop())
+	router := command.NewRouter(logging.Nop())
 	router.SetTasks(taskClient)
 	router.SetGroupRoleResolver(roles)
 	router.SetGroupStateStore(state)

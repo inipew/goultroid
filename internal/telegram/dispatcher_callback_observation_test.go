@@ -7,7 +7,7 @@ import (
 
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/core"
-	"go.uber.org/zap"
+	"github.com/inipew/goultroid/internal/logging"
 )
 
 type answeringNativeInteraction struct {
@@ -29,7 +29,7 @@ func (n *answeringNativeInteraction) HandleCallback(ctx context.Context, event *
 
 func newCallbackObservationDispatcher(t *testing.T, native NativeInteractionDispatcher) (*Dispatcher, *callbackRecordingService, <-chan *core.CallbackQueryEvent) {
 	t.Helper()
-	d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, zap.NewNop())
+	d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, logging.Nop())
 	svc := newCallbackRecordingService()
 	d.SetService(svc)
 	if native != nil {
@@ -127,7 +127,7 @@ func TestDispatcherCallbackEventBusDoesNotStealA2AnswerOwnership(t *testing.T) {
 		{name: "inline", inline: true, queryID: 4202},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, zap.NewNop())
+			d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, logging.Nop())
 			svc := newCallbackRecordingService()
 			d.SetService(svc)
 			d.SetNativeInteractions(&answeringNativeInteraction{answerer: svc, text: "native"})

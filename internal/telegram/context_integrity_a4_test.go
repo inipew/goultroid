@@ -6,7 +6,7 @@ import (
 
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/core"
-	"go.uber.org/zap"
+	"github.com/inipew/goultroid/internal/logging"
 )
 
 func TestA4ChannelClassificationRequiresMegagroupEvidence(t *testing.T) {
@@ -20,7 +20,7 @@ func TestA4ChannelClassificationRequiresMegagroupEvidence(t *testing.T) {
 		{name: "broadcast", entities: tg.Entities{Channels: map[int64]*tg.Channel{chatID: {ID: chatID, Megagroup: false}}}, wantType: "channel"},
 		{name: "megagroup", entities: tg.Entities{Channels: map[int64]*tg.Channel{chatID: {ID: chatID, Megagroup: true}}}, wantType: "supergroup"},
 	}
-	d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, zap.NewNop())
+	d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, logging.Nop())
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
 			msg := &tg.Message{ID: 71, PeerID: &tg.PeerChannel{ChannelID: chatID}}
@@ -66,7 +66,7 @@ func TestA4PrivateSenderRejectsMismatchedOrAnonymousFromID(t *testing.T) {
 }
 
 func TestA4DispatcherDoesNotInvokeMismatchedPrivateSenderHooks(t *testing.T) {
-	d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, zap.NewNop())
+	d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, logging.Nop())
 	hits := 0
 	d.AddPrioritizedCanonicalMessageHandlerWithRouting(PrioritySecurity,
 		core.MessageHookRouting{Lane: core.MessageHookDecision, Interests: []core.MessageHookInterest{

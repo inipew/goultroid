@@ -13,10 +13,10 @@ import (
 	"github.com/inipew/goultroid/internal/assistant/interaction"
 	"github.com/inipew/goultroid/internal/assistant/peer"
 	"github.com/inipew/goultroid/internal/core"
+	"github.com/inipew/goultroid/internal/logging"
 	inlineservice "github.com/inipew/goultroid/internal/services/inline"
 	"github.com/inipew/goultroid/internal/services/pmrelay"
 	"github.com/inipew/goultroid/internal/tasks"
-	"go.uber.org/zap"
 )
 
 const assistantGroupRuleQueueTimeout = 5 * time.Second
@@ -42,7 +42,7 @@ type groupRuleChatClassifier interface {
 }
 
 type UpdateHandlerDeps struct {
-	Logger             *zap.Logger
+	Logger             logging.Logger
 	RateLimiter        RateLimiter
 	Resolver           peer.Resolver
 	CmdRouter          *command.Router
@@ -294,7 +294,7 @@ func submitAssistantGroupRules(
 	entities tg.Entities,
 	senderID int64,
 	deps UpdateHandlerDeps,
-	logger *zap.Logger,
+	logger logging.Logger,
 ) {
 	if message == nil || deps.GroupRules == nil || deps.GroupRuleChats == nil ||
 		deps.Tasks == nil || deps.Resolver == nil {
@@ -362,9 +362,12 @@ func submitAssistantGroupRules(
 	})
 	if err != nil && logger != nil {
 		logger.Warn("assistant: group rule admission rejected",
-			zap.Int64("chat_id", chatID),
-			zap.Int("message_id", message.ID),
-			zap.Error(err),
+			logging.Component("assistant"),
+			logging.Operation("group_rules"),
+			logging.Event("group_rule_admission_rejected"),
+			logging.Int64("chat_id", chatID),
+			logging.Int("message_id", message.ID),
+			logging.Error(err),
 		)
 	}
 }
@@ -562,7 +565,7 @@ func RegisterUpdateHandlers(dispatcher *tg.UpdateDispatcher, deps UpdateHandlerD
 	}
 	logger := deps.Logger
 	if logger == nil {
-		logger = zap.NewNop()
+		logger = logging.Nop()
 	}
 	handleNewMessage := func(ctx context.Context, e tg.Entities, message tg.MessageClass) error {
 		if deps.IsShuttingDown != nil && deps.IsShuttingDown() {
@@ -637,7 +640,13 @@ func RegisterUpdateHandlers(dispatcher *tg.UpdateDispatcher, deps UpdateHandlerD
 			}
 			inputPeer, err := deps.Resolver.Resolve(ctx, msg.PeerID, senderID, e)
 			if err != nil || inputPeer == nil {
-				logger.Warn("assistant: sender access hash unavailable for command/interaction path", zap.Int64("sender_id", senderID), zap.Error(err))
+				logger.Warn("assistant: sender access hash unavailable for command/interaction path",
+					logging.Component("assistant"),
+					logging.Operation("updates"),
+					logging.Event("sender_access_hash_unavailable"),
+					logging.Int64("sender_id", senderID),
+					logging.Error(err),
+				)
 				return nil
 			}
 			return inputPeer
@@ -647,7 +656,12 @@ func RegisterUpdateHandlers(dispatcher *tg.UpdateDispatcher, deps UpdateHandlerD
 				return
 			}
 			if deps.RateLimiter != nil && !deps.RateLimiter.Allow(senderID, "command") {
-				logger.Warn("assistant: rate limit exceeded for command", zap.Int64("sender_id", senderID))
+				logger.Warn("assistant: rate limit exceeded for command",
+					logging.Component("assistant"),
+					logging.Operation("command"),
+					logging.Event("command_rate_limited"),
+					logging.Int64("sender_id", senderID),
+				)
 				return
 			}
 			err := deps.CmdRouter.DispatchMessageContext(
@@ -664,7 +678,13 @@ func RegisterUpdateHandlers(dispatcher *tg.UpdateDispatcher, deps UpdateHandlerD
 				deps.Interaction,
 			)
 			if err != nil && !errors.Is(err, command.ErrUnknownCommand) {
-				logger.Warn("assistant: command error", zap.Error(err), zap.Int64("sender_id", senderID))
+				logger.Warn("assistant: command error",
+					logging.Component("assistant"),
+					logging.Operation("command"),
+					logging.Event("command_failed"),
+					logging.Error(err),
+					logging.Int64("sender_id", senderID),
+				)
 			}
 		}
 
@@ -686,7 +706,13 @@ func RegisterUpdateHandlers(dispatcher *tg.UpdateDispatcher, deps UpdateHandlerD
 			if commandName == "/cancel" && deps.InteractionIngress != nil && inputPeer != nil {
 				handled, hErr := deps.InteractionIngress.tryText(ctx, msg.Message, senderID, chatID, inputPeer)
 				if hErr != nil {
-					logger.Warn("assistant: interaction text input dispatch failed", zap.Error(hErr), zap.Int64("sender_id", senderID))
+					logger.Warn("assistant: interaction text input dispatch failed",
+						logging.Component("assistant"),
+						logging.Operation("interaction"),
+						logging.Event("text_input_dispatch_failed"),
+						logging.Error(hErr),
+						logging.Int64("sender_id", senderID),
+					)
 					if feedback := interactionTextInputErrorMessage(hErr); feedback != "" && deps.Interaction != nil {
 						_, _ = deps.Interaction.SendMessage(ctx, inputPeer, feedback, nil)
 					}
@@ -714,9 +740,12 @@ func RegisterUpdateHandlers(dispatcher *tg.UpdateDispatcher, deps UpdateHandlerD
 			if handled, relayErr := deps.RelayIngress.tryOwnerReply(ctx, relayMessage); handled {
 				if relayErr != nil {
 					logger.Warn("assistant: PM relay owner reply admission failed",
-						zap.Error(relayErr),
-						zap.Int64("sender_id", senderID),
-						zap.Int("message_id", msg.ID),
+						logging.Component("assistant"),
+						logging.Operation("pm_relay"),
+						logging.Event("owner_reply_admission_failed"),
+						logging.Error(relayErr),
+						logging.Int64("sender_id", senderID),
+						logging.Int("message_id", msg.ID),
 					)
 				}
 				return nil
@@ -732,7 +761,13 @@ func RegisterUpdateHandlers(dispatcher *tg.UpdateDispatcher, deps UpdateHandlerD
 			if inputPeer != nil && deps.InteractionIngress != nil {
 				handled, hErr := deps.InteractionIngress.tryText(ctx, msg.Message, senderID, chatID, inputPeer)
 				if hErr != nil {
-					logger.Warn("assistant: interaction text input dispatch failed", zap.Error(hErr), zap.Int64("sender_id", senderID))
+					logger.Warn("assistant: interaction text input dispatch failed",
+						logging.Component("assistant"),
+						logging.Operation("interaction"),
+						logging.Event("text_input_dispatch_failed"),
+						logging.Error(hErr),
+						logging.Int64("sender_id", senderID),
+					)
 					if feedback := interactionTextInputErrorMessage(hErr); feedback != "" {
 						_, _ = deps.Interaction.SendMessage(ctx, inputPeer, feedback, nil)
 					}
@@ -753,9 +788,12 @@ func RegisterUpdateHandlers(dispatcher *tg.UpdateDispatcher, deps UpdateHandlerD
 			if handled, relayErr := deps.RelayIngress.tryVisitor(ctx, relayMessage); handled {
 				if relayErr != nil {
 					logger.Warn("assistant: PM relay visitor admission failed",
-						zap.Error(relayErr),
-						zap.Int64("sender_id", senderID),
-						zap.Int("message_id", msg.ID),
+						logging.Component("assistant"),
+						logging.Operation("pm_relay"),
+						logging.Event("visitor_admission_failed"),
+						logging.Error(relayErr),
+						logging.Int64("sender_id", senderID),
+						logging.Int("message_id", msg.ID),
 					)
 				}
 				return nil
@@ -780,14 +818,24 @@ func RegisterUpdateHandlers(dispatcher *tg.UpdateDispatcher, deps UpdateHandlerD
 			deps.CacheEntities(e)
 		}
 		if deps.InlineEngine == nil || deps.InlineService == nil {
-			logger.Warn("assistant: inline query service unavailable", zap.Int64("query_id", update.QueryID))
+			logger.Warn("assistant: inline query service unavailable",
+				logging.Component("assistant"),
+				logging.Operation("inline"),
+				logging.Event("inline_service_unavailable"),
+				logging.Int64("query_id", update.QueryID),
+			)
 			if deps.InlineService != nil {
 				_ = deps.InlineService.AnswerInlineQueryOptions(ctx, update.QueryID, nil, core.InlineAnswerOptions{CacheTime: 1, Private: true})
 			}
 			return nil
 		}
 		if deps.Tasks == nil {
-			logger.Warn("assistant: inline query execution unavailable", zap.Int64("query_id", update.QueryID))
+			logger.Warn("assistant: inline query execution unavailable",
+				logging.Component("assistant"),
+				logging.Operation("inline"),
+				logging.Event("inline_execution_unavailable"),
+				logging.Int64("query_id", update.QueryID),
+			)
 			return deps.InlineService.AnswerInlineQueryOptions(ctx, update.QueryID, nil, core.InlineAnswerOptions{CacheTime: 1, Private: true})
 		}
 		var prepared inlineservice.PreparedQuery
@@ -822,7 +870,13 @@ func RegisterUpdateHandlers(dispatcher *tg.UpdateDispatcher, deps UpdateHandlerD
 				return deps.InlineEngine.ExecutePreparedWithPeerType(taskCtx, deps.InlineService, update.QueryID, update.UserID, prepared, update.Offset, update.PeerType)
 			}
 		} else if !errors.Is(prepareErr, inlineservice.ErrNoMatchingHandler) {
-			logger.Warn("assistant: inline query preparation failed", zap.Int64("query_id", update.QueryID), zap.Error(prepareErr))
+			logger.Warn("assistant: inline query preparation failed",
+				logging.Component("assistant"),
+				logging.Operation("inline"),
+				logging.Event("inline_preparation_failed"),
+				logging.Int64("query_id", update.QueryID),
+				logging.Error(prepareErr),
+			)
 			return deps.InlineService.AnswerInlineQueryOptions(ctx, update.QueryID, nil, core.InlineAnswerOptions{CacheTime: 1, Private: true})
 		}
 		baseRun := run
@@ -845,7 +899,13 @@ func RegisterUpdateHandlers(dispatcher *tg.UpdateDispatcher, deps UpdateHandlerD
 			Handler:          run,
 		})
 		if err != nil {
-			logger.Warn("assistant: inline query admission rejected", zap.Int64("query_id", update.QueryID), zap.Error(err))
+			logger.Warn("assistant: inline query admission rejected",
+				logging.Component("assistant"),
+				logging.Operation("inline"),
+				logging.Event("inline_admission_rejected"),
+				logging.Int64("query_id", update.QueryID),
+				logging.Error(err),
+			)
 			_ = deps.InlineService.AnswerInlineQueryOptions(ctx, update.QueryID, nil, core.InlineAnswerOptions{CacheTime: 1, Private: true})
 		}
 		return nil
@@ -875,7 +935,14 @@ func RegisterUpdateHandlers(dispatcher *tg.UpdateDispatcher, deps UpdateHandlerD
 			}
 			_, err := deps.InteractionIngress.tryInline(ctx, update.Data, update.UserID, update.QueryID, update.MsgID)
 			if err != nil {
-				logger.Warn("assistant: interaction inline callback dispatch failed", zap.Error(err), zap.Int64("query_id", update.QueryID), zap.Int64("user_id", update.UserID))
+				logger.Warn("assistant: interaction inline callback dispatch failed",
+					logging.Component("assistant"),
+					logging.Operation("interaction"),
+					logging.Event("inline_callback_dispatch_failed"),
+					logging.Error(err),
+					logging.Int64("query_id", update.QueryID),
+					logging.Int64("user_id", update.UserID),
+				)
 			}
 			return nil
 		}
@@ -918,7 +985,14 @@ func RegisterUpdateHandlers(dispatcher *tg.UpdateDispatcher, deps UpdateHandlerD
 			}
 			_, err := deps.InteractionIngress.tryMessage(ctx, update.Data, update.UserID, update.QueryID, inputPeer, extractChatID(update.Peer), update.MsgID)
 			if err != nil {
-				logger.Warn("assistant: interaction callback dispatch failed", zap.Error(err), zap.Int64("query_id", update.QueryID), zap.Int64("user_id", update.UserID))
+				logger.Warn("assistant: interaction callback dispatch failed",
+					logging.Component("assistant"),
+					logging.Operation("interaction"),
+					logging.Event("callback_dispatch_failed"),
+					logging.Error(err),
+					logging.Int64("query_id", update.QueryID),
+					logging.Int64("user_id", update.UserID),
+				)
 			}
 			return nil
 		}

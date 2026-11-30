@@ -13,8 +13,8 @@ import (
 	"github.com/gotd/td/tgerr"
 	"github.com/inipew/goultroid/internal/assistant/interaction"
 	"github.com/inipew/goultroid/internal/assistant/peer"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/services/pmrelay"
-	"go.uber.org/zap"
 )
 
 type forceSubPolicyStub struct {
@@ -128,7 +128,7 @@ func forceSubResolver(users ...int64) *peer.DefaultResolver {
 func TestForceSubGateCachesMemberAndNonMemberSeparately(t *testing.T) {
 	policy := &forceSubPolicyStub{config: enabledForceSubConfig(2, pmrelay.ForceSubFailClosed)}
 	api := &forceSubAPIStub{member: map[int64]bool{42: true, 43: false}}
-	gate := newTelegramForceSubGate(policy, api, forceSubResolver(42, 43), zap.NewNop())
+	gate := newTelegramForceSubGate(policy, api, forceSubResolver(42, 43), logging.Nop())
 	base := time.Now().UTC()
 	gate.now = func() time.Time { return base }
 
@@ -159,7 +159,7 @@ func TestForceSubGateCachesMemberAndNonMemberSeparately(t *testing.T) {
 func TestForceSubGateUsesShorterNegativeTTL(t *testing.T) {
 	policy := &forceSubPolicyStub{config: enabledForceSubConfig(2, pmrelay.ForceSubFailClosed)}
 	api := &forceSubAPIStub{member: map[int64]bool{42: false}}
-	gate := newTelegramForceSubGate(policy, api, forceSubResolver(42), zap.NewNop())
+	gate := newTelegramForceSubGate(policy, api, forceSubResolver(42), logging.Nop())
 	base := time.Now().UTC()
 	now := base
 	gate.now = func() time.Time { return now }
@@ -192,7 +192,7 @@ func TestForceSubGateUsesShorterNegativeTTL(t *testing.T) {
 func TestForceSubGateRevisionInvalidatesChannelAndMembershipCache(t *testing.T) {
 	policy := &forceSubPolicyStub{config: enabledForceSubConfig(2, pmrelay.ForceSubFailClosed)}
 	api := &forceSubAPIStub{member: map[int64]bool{42: true}}
-	gate := newTelegramForceSubGate(policy, api, forceSubResolver(42), zap.NewNop())
+	gate := newTelegramForceSubGate(policy, api, forceSubResolver(42), logging.Nop())
 
 	if decision, err := gate.Check(context.Background(), 42); err != nil || !decision.Allowed {
 		t.Fatalf("initial decision=%+v err=%v", decision, err)
@@ -232,7 +232,7 @@ func TestForceSubGateFailureModesAreExplicit(t *testing.T) {
 				member:         map[int64]bool{42: true},
 				participantErr: verifyErr,
 			}
-			gate := newTelegramForceSubGate(policy, api, forceSubResolver(42), zap.NewNop())
+			gate := newTelegramForceSubGate(policy, api, forceSubResolver(42), logging.Nop())
 			decision, err := gate.Check(context.Background(), 42)
 			if decision.Allowed != tc.wantAllowed ||
 				decision.VerificationBlocked != tc.wantBlocked ||
@@ -249,7 +249,7 @@ func TestForceSubGateFailureModesAreExplicit(t *testing.T) {
 func TestForceSubGateCacheCapacityEvictsWithoutScanning(t *testing.T) {
 	policy := &forceSubPolicyStub{config: enabledForceSubConfig(2, pmrelay.ForceSubFailClosed)}
 	api := &forceSubAPIStub{member: map[int64]bool{1: true, 2: true, 3: true}}
-	gate := newTelegramForceSubGate(policy, api, forceSubResolver(1, 2, 3), zap.NewNop())
+	gate := newTelegramForceSubGate(policy, api, forceSubResolver(1, 2, 3), logging.Nop())
 	gate.cacheCapacity = 2
 	gate.entries = make(map[int64]*list.Element, 2)
 
@@ -288,7 +288,7 @@ func TestForceSubGateNilResolveResponseFailsClosedWithoutPanic(t *testing.T) {
 		member:     map[int64]bool{42: true},
 		resolveNil: true,
 	}
-	gate := newTelegramForceSubGate(policy, api, forceSubResolver(42), zap.NewNop())
+	gate := newTelegramForceSubGate(policy, api, forceSubResolver(42), logging.Nop())
 	decision, err := gate.Check(context.Background(), 42)
 	if !decision.VerificationBlocked || decision.Allowed ||
 		!errors.Is(err, pmrelay.ErrForceSubVerify) {
@@ -299,7 +299,7 @@ func TestForceSubGateNilResolveResponseFailsClosedWithoutPanic(t *testing.T) {
 func TestForceSubGuidanceCooldownIsBoundedAndRevisionAware(t *testing.T) {
 	policy := &forceSubPolicyStub{config: enabledForceSubConfig(2, pmrelay.ForceSubFailClosed)}
 	api := &forceSubAPIStub{member: map[int64]bool{}}
-	gate := newTelegramForceSubGate(policy, api, forceSubResolver(1, 2, 3), zap.NewNop())
+	gate := newTelegramForceSubGate(policy, api, forceSubResolver(1, 2, 3), logging.Nop())
 	gate.cacheCapacity = 2
 	gate.guidance = make(map[int64]*list.Element, 2)
 	base := time.Now().UTC()
@@ -352,7 +352,7 @@ func TestForceSubGateVerificationCapacityUsesConfiguredFailureMode(t *testing.T)
 		t.Run(tc.name, func(t *testing.T) {
 			policy := &forceSubPolicyStub{config: enabledForceSubConfig(2, tc.mode)}
 			api := &forceSubAPIStub{member: map[int64]bool{42: true}}
-			gate := newTelegramForceSubGate(policy, api, forceSubResolver(42), zap.NewNop())
+			gate := newTelegramForceSubGate(policy, api, forceSubResolver(42), logging.Nop())
 			gate.verificationSlots = make(chan struct{}, 1)
 			gate.verificationSlots <- struct{}{}
 
@@ -378,7 +378,7 @@ func TestForceSubGuidanceDueDoesNotMutateCooldown(t *testing.T) {
 		policy,
 		&forceSubAPIStub{member: map[int64]bool{}},
 		forceSubResolver(42),
-		zap.NewNop(),
+		logging.Nop(),
 	)
 	base := time.Now().UTC()
 	now := base
@@ -406,7 +406,7 @@ func TestForceSubGuidanceCarriesExplicitJoinButton(t *testing.T) {
 	api := &mockTelegramAPI{}
 	transport := &telegramRelayVisitorTransport{
 		resolver:    forceSubResolver(42),
-		interaction: interaction.NewClientInteraction(api, zap.NewNop()),
+		interaction: interaction.NewClientInteraction(api, logging.Nop()),
 	}
 	config := enabledForceSubConfig(2, pmrelay.ForceSubFailClosed)
 
@@ -443,7 +443,7 @@ func TestForceSubFailClosedGuidanceExplainsVerificationOutage(t *testing.T) {
 	api := &mockTelegramAPI{}
 	transport := &telegramRelayVisitorTransport{
 		resolver:    forceSubResolver(42),
-		interaction: interaction.NewClientInteraction(api, zap.NewNop()),
+		interaction: interaction.NewClientInteraction(api, logging.Nop()),
 	}
 	if err := transport.SendForceSubGuidance(
 		context.Background(),
@@ -467,7 +467,7 @@ func TestForceSubGateDisabledPolicyBypassesTelegramVerification(t *testing.T) {
 	config.JoinURL = ""
 	policy := &forceSubPolicyStub{config: config}
 	api := &forceSubAPIStub{member: map[int64]bool{}}
-	gate := newTelegramForceSubGate(policy, api, forceSubResolver(42), zap.NewNop())
+	gate := newTelegramForceSubGate(policy, api, forceSubResolver(42), logging.Nop())
 
 	decision, err := gate.Check(context.Background(), 42)
 	if err != nil || !decision.Allowed || decision.JoinRequired || decision.VerificationBlocked {
@@ -483,7 +483,7 @@ func TestForceSubGateDisabledPolicyBypassesTelegramVerification(t *testing.T) {
 func TestForceSubFailOpenStillRejectsDefiniteNonMember(t *testing.T) {
 	policy := &forceSubPolicyStub{config: enabledForceSubConfig(2, pmrelay.ForceSubFailOpen)}
 	api := &forceSubAPIStub{member: map[int64]bool{42: false}}
-	gate := newTelegramForceSubGate(policy, api, forceSubResolver(42), zap.NewNop())
+	gate := newTelegramForceSubGate(policy, api, forceSubResolver(42), logging.Nop())
 
 	decision, err := gate.Check(context.Background(), 42)
 	if err != nil {

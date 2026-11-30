@@ -9,7 +9,7 @@ import (
 
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/core"
-	"go.uber.org/zap"
+	"github.com/inipew/goultroid/internal/logging"
 )
 
 const (
@@ -63,7 +63,7 @@ type Service struct {
 	repo             WarningRepository
 	svc              core.AdminServicer
 	svcFunc          func() core.AdminServicer
-	logger           *zap.Logger
+	logger           logging.Logger
 	defaultThreshold int
 	warningLocks     [warningLockStripes]sync.Mutex
 }
@@ -83,9 +83,9 @@ func (s *Service) getService() core.AdminServicer {
 	return nil
 }
 
-func NewService(repo WarningRepository, svc any, logger *zap.Logger) *Service {
+func NewService(repo WarningRepository, svc any, logger logging.Logger) *Service {
 	if logger == nil {
-		logger = zap.NewNop()
+		logger = logging.Nop()
 	}
 	s := &Service{repo: repo, logger: logger, defaultThreshold: DefaultWarnThreshold}
 	switch v := svc.(type) {
@@ -273,7 +273,16 @@ func (s *Service) warnWithServiceGuarded(
 	}
 
 	if actionErr != nil {
-		s.logger.Warn("automated moderation enforcement failed; warnings retained", zap.Error(actionErr), zap.Int64("chat_id", chatID), zap.Int64("user_id", userID), zap.String("action", actionOnThreshold), zap.Int("count", count))
+		s.logger.Warn("automated moderation enforcement failed; warnings retained",
+			logging.Component("moderation"),
+			logging.Operation("enforce"),
+			logging.Event("moderation_enforcement_failed"),
+			logging.Error(actionErr),
+			logging.Int64("chat_id", chatID),
+			logging.Int64("user_id", userID),
+			logging.String("action", actionOnThreshold),
+			logging.Int("count", count),
+		)
 		return res, fmt.Errorf("threshold enforcement failed: %w", actionErr)
 	}
 	if err := s.repo.ResetWarnings(ctx, chatID, userID); err != nil {

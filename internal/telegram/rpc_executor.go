@@ -12,6 +12,7 @@ import (
 	"github.com/gotd/td/tgerr"
 	"github.com/inipew/goultroid/internal/core"
 	"github.com/inipew/goultroid/internal/execution"
+	"github.com/inipew/goultroid/internal/logging"
 )
 
 // RPCOperationKind specifies the safety and idempotency of an RPC method.
@@ -205,6 +206,7 @@ type RPCExecutor struct {
 	clock                       Clock
 	sleeper                     Sleeper
 	metrics                     RPCMetrics
+	logger                      logging.Logger
 	defaultPolicy               RetryPolicy
 	durableLimiterInlineWaitMax time.Duration
 	randMu                      sync.Mutex
@@ -217,6 +219,7 @@ type RPCExecutorConfig struct {
 	Clock         Clock
 	Sleeper       Sleeper
 	Metrics       RPCMetrics
+	Logger        logging.Logger
 	DefaultPolicy RetryPolicy
 	RandSource    *rand.Rand
 
@@ -255,6 +258,10 @@ func NewRPCExecutor(cfg RPCExecutorConfig) (*RPCExecutor, error) {
 	if metrics == nil {
 		metrics = NoopRPCMetrics{}
 	}
+	logger := cfg.Logger
+	if logger == nil {
+		logger = logging.Nop()
+	}
 	rSource := cfg.RandSource
 	if rSource == nil {
 		rSource = rand.New(rand.NewSource(time.Now().UnixNano()))
@@ -272,6 +279,7 @@ func NewRPCExecutor(cfg RPCExecutorConfig) (*RPCExecutor, error) {
 		clock:                       clock,
 		sleeper:                     sleeper,
 		metrics:                     metrics,
+		logger:                      logger,
 		defaultPolicy:               policy,
 		durableLimiterInlineWaitMax: durableInlineWaitMax,
 		randSource:                  rSource,
@@ -333,19 +341,23 @@ func (e *RPCExecutor) Do(ctx context.Context, meta RPCMeta, operation func(conte
 	dimensions := dimensionBuf[:dimensionCount]
 
 	startTime := e.clock.Now()
+	cid := logging.CorrelationID(ctx)
 	var refreshedPeer bool
 	var durableLimiterInlineWait time.Duration
 
 	for attempt := 1; attempt <= policy.MaxAttempts; attempt++ {
 		if policy.MaxElapsed > 0 && e.clock.Now().Sub(startTime) >= policy.MaxElapsed {
+			elapsedErr := fmt.Errorf("rpc max elapsed budget %v exceeded: %w", policy.MaxElapsed, context.DeadlineExceeded)
+			e.logTerminalFailure(meta, RPCUnknown, attempt-1, startTime, cid, elapsedErr)
 			return &RPCFailure{
 				Method:   meta.Method,
 				Class:    RPCUnknown,
 				Attempts: attempt - 1,
-				Err:      fmt.Errorf("rpc max elapsed budget %v exceeded: %w", policy.MaxElapsed, context.DeadlineExceeded),
+				Err:      elapsedErr,
 			}
 		}
 		if err := opCtx.Err(); err != nil {
+			e.logCancelledOrFailure(meta, RPCUnknown, attempt-1, startTime, cid, err)
 			return &RPCFailure{
 				Method:   meta.Method,
 				Class:    RPCUnknown,
@@ -364,11 +376,13 @@ func (e *RPCExecutor) Do(ctx context.Context, meta RPCMeta, operation func(conte
 			}
 			if reservation.RetryAfter <= 0 {
 				e.metrics.ObserveFloodWait(meta.Method, 0, true)
+				rlErr := core.NewRateLimitError(0, errors.New("rate limit reservation denied"))
+				e.logTerminalFailure(meta, RPCFloodWait, attempt-1, startTime, cid, rlErr)
 				return &RPCFailure{
 					Method:   meta.Method,
 					Class:    RPCFloodWait,
 					Attempts: attempt - 1,
-					Err:      core.NewRateLimitError(0, errors.New("rate limit reservation denied")),
+					Err:      rlErr,
 				}
 			}
 			// Durable work should not turn tiny local limiter waits into a full
@@ -384,6 +398,14 @@ func (e *RPCExecutor) Do(ctx context.Context, meta RPCMeta, operation func(conte
 			}
 			if durableYield {
 				e.metrics.ObserveFloodWait(meta.Method, reservation.RetryAfter, true)
+				e.logger.Debug("rpc rate limit yield",
+					logging.Component("rpc"),
+					logging.Operation("do"),
+					logging.Event("rpc_rate_limit_yield"),
+					logging.String("rpc_method", meta.Method),
+					logging.Duration("retry_after", reservation.RetryAfter),
+					logging.Correlation(cid),
+				)
 				return &RPCFailure{
 					Method:     meta.Method,
 					Class:      RPCFloodWait,
@@ -394,26 +416,31 @@ func (e *RPCExecutor) Do(ctx context.Context, meta RPCMeta, operation func(conte
 			}
 			if policy.MaxElapsed > 0 && e.clock.Now().Add(reservation.RetryAfter).Sub(startTime) > policy.MaxElapsed {
 				e.metrics.ObserveFloodWait(meta.Method, reservation.RetryAfter, true)
+				rlErr := core.NewRateLimitError(reservation.RetryAfter, fmt.Errorf("rate limiter wait %v exceeds max elapsed %v: %w", reservation.RetryAfter, policy.MaxElapsed, context.DeadlineExceeded))
+				e.logTerminalFailure(meta, RPCFloodWait, attempt-1, startTime, cid, rlErr)
 				return &RPCFailure{
 					Method:     meta.Method,
 					Class:      RPCFloodWait,
 					Attempts:   attempt - 1,
 					RetryAfter: reservation.RetryAfter,
-					Err:        core.NewRateLimitError(reservation.RetryAfter, fmt.Errorf("rate limiter wait %v exceeds max elapsed %v: %w", reservation.RetryAfter, policy.MaxElapsed, context.DeadlineExceeded)),
+					Err:        rlErr,
 				}
 			}
 			if deadline, ok := opCtx.Deadline(); ok && e.clock.Now().Add(reservation.RetryAfter).After(deadline) {
 				e.metrics.ObserveFloodWait(meta.Method, reservation.RetryAfter, true)
+				rlErr := core.NewRateLimitError(reservation.RetryAfter, errors.New("rate limit reservation exceeded context deadline"))
+				e.logTerminalFailure(meta, RPCFloodWait, attempt-1, startTime, cid, rlErr)
 				return &RPCFailure{
 					Method:     meta.Method,
 					Class:      RPCFloodWait,
 					Attempts:   attempt - 1,
 					RetryAfter: reservation.RetryAfter,
-					Err:        core.NewRateLimitError(reservation.RetryAfter, errors.New("rate limit reservation exceeded context deadline")),
+					Err:        rlErr,
 				}
 			}
 			e.metrics.ObserveWait("limiter", reservation.RetryAfter)
 			if err := e.sleeper.Sleep(opCtx, reservation.RetryAfter); err != nil {
+				e.logCancelledOrFailure(meta, RPCUnknown, attempt-1, startTime, cid, err)
 				return &RPCFailure{
 					Method:     meta.Method,
 					Class:      RPCUnknown,
@@ -426,6 +453,7 @@ func (e *RPCExecutor) Do(ctx context.Context, meta RPCMeta, operation func(conte
 				durableLimiterInlineWait += reservation.RetryAfter
 			}
 			if err := opCtx.Err(); err != nil {
+				e.logCancelledOrFailure(meta, RPCUnknown, attempt-1, startTime, cid, err)
 				return &RPCFailure{
 					Method:     meta.Method,
 					Class:      RPCUnknown,
@@ -450,6 +478,15 @@ func (e *RPCExecutor) Do(ctx context.Context, meta RPCMeta, operation func(conte
 
 		// Cancellation / deadline check
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || opCtx.Err() != nil {
+			e.logger.Debug("rpc cancelled",
+				logging.Component("rpc"),
+				logging.Operation("do"),
+				logging.Event("rpc_cancelled"),
+				logging.String("rpc_method", meta.Method),
+				logging.Int("attempt", attempt),
+				logging.ErrorCategoryField(logging.CategoryCancellation),
+				logging.Correlation(cid),
+			)
 			return &RPCFailure{
 				Method:   meta.Method,
 				Class:    class,
@@ -477,6 +514,7 @@ func (e *RPCExecutor) Do(ctx context.Context, meta RPCMeta, operation func(conte
 						if meta.Kind == RPCReadOnly || meta.Kind == RPCIdempotentMutation {
 							continue
 						}
+						e.logTerminalFailure(meta, class, attempt, startTime, cid, err)
 						return &RPCFailure{
 							Method:    meta.Method,
 							Class:     class,
@@ -487,6 +525,7 @@ func (e *RPCExecutor) Do(ctx context.Context, meta RPCMeta, operation func(conte
 					}
 				}
 			}
+			e.logTerminalFailure(meta, class, attempt, startTime, cid, err)
 			return &RPCFailure{
 				Method:   meta.Method,
 				Class:    class,
@@ -507,6 +546,18 @@ func (e *RPCExecutor) Do(ctx context.Context, meta RPCMeta, operation func(conte
 			// bounded inline-wait behavior for short waits.
 			deferred := execution.CanDurablyYield(opCtx) || wait > policy.InlineFloodWaitMax
 			e.metrics.ObserveFloodWait(meta.Method, wait, deferred)
+			e.logger.Warn("rpc flood wait",
+				logging.Component("rpc"),
+				logging.Operation("do"),
+				logging.Event("rpc_flood_wait"),
+				logging.String("rpc_method", meta.Method),
+				logging.Duration("flood_wait", wait),
+				logging.Bool("will_yield", deferred),
+				logging.Int("attempt", attempt),
+				logging.ErrorCategoryField(logging.CategoryTelegramRPC),
+				logging.Retryable(true),
+				logging.Correlation(cid),
+			)
 
 			if deferred {
 				return &RPCFailure{
@@ -519,36 +570,43 @@ func (e *RPCExecutor) Do(ctx context.Context, meta RPCMeta, operation func(conte
 			}
 
 			if policy.MaxElapsed > 0 && e.clock.Now().Add(wait).Sub(startTime) > policy.MaxElapsed {
+				rlErr := fmt.Errorf("flood wait %v exceeds max elapsed budget %v: %w", wait, policy.MaxElapsed, core.NewRateLimitError(wait, err))
+				e.logTerminalFailure(meta, class, attempt, startTime, cid, rlErr)
 				return &RPCFailure{
 					Method:     meta.Method,
 					Class:      class,
 					Attempts:   attempt,
 					RetryAfter: wait,
-					Err:        fmt.Errorf("flood wait %v exceeds max elapsed budget %v: %w", wait, policy.MaxElapsed, core.NewRateLimitError(wait, err)),
+					Err:        rlErr,
 				}
 			}
 			if deadline, ok := opCtx.Deadline(); ok && e.clock.Now().Add(wait).After(deadline) {
+				rlErr := core.NewRateLimitError(wait, err)
+				e.logTerminalFailure(meta, class, attempt, startTime, cid, rlErr)
 				return &RPCFailure{
 					Method:     meta.Method,
 					Class:      class,
 					Attempts:   attempt,
 					RetryAfter: wait,
-					Err:        core.NewRateLimitError(wait, err),
+					Err:        rlErr,
 				}
 			}
 
 			if attempt >= policy.MaxAttempts {
+				rlErr := core.NewRateLimitError(wait, err)
+				e.logTerminalFailure(meta, class, attempt, startTime, cid, rlErr)
 				return &RPCFailure{
 					Method:     meta.Method,
 					Class:      class,
 					Attempts:   attempt,
 					RetryAfter: wait,
-					Err:        core.NewRateLimitError(wait, err),
+					Err:        rlErr,
 				}
 			}
 
 			e.metrics.ObserveWait("floodwait", wait)
 			if sleepErr := e.sleeper.Sleep(opCtx, wait); sleepErr != nil {
+				e.logCancelledOrFailure(meta, class, attempt, startTime, cid, sleepErr)
 				return &RPCFailure{
 					Method:     meta.Method,
 					Class:      class,
@@ -563,16 +621,19 @@ func (e *RPCExecutor) Do(ctx context.Context, meta RPCMeta, operation func(conte
 		// Transient error handling
 		if class == RPCTransient {
 			if meta.Kind == RPCNonIdempotentMutation {
+				ambigErr := fmt.Errorf("%w (non-idempotent mutation outcome ambiguous)", err)
+				e.logTerminalFailure(meta, class, attempt, startTime, cid, ambigErr)
 				return &RPCFailure{
 					Method:    meta.Method,
 					Class:     class,
 					Attempts:  attempt,
 					Ambiguous: true,
-					Err:       fmt.Errorf("%w (non-idempotent mutation outcome ambiguous)", err),
+					Err:       ambigErr,
 				}
 			}
 
 			if attempt >= policy.MaxAttempts {
+				e.logTerminalFailure(meta, class, attempt, startTime, cid, err)
 				return &RPCFailure{
 					Method:   meta.Method,
 					Class:    class,
@@ -583,6 +644,7 @@ func (e *RPCExecutor) Do(ctx context.Context, meta RPCMeta, operation func(conte
 
 			delay := e.calculateBackoff(policy, attempt)
 			if policy.MaxElapsed > 0 && e.clock.Now().Add(delay).Sub(startTime) > policy.MaxElapsed {
+				e.logTerminalFailure(meta, class, attempt, startTime, cid, err)
 				return &RPCFailure{
 					Method:   meta.Method,
 					Class:    class,
@@ -591,6 +653,7 @@ func (e *RPCExecutor) Do(ctx context.Context, meta RPCMeta, operation func(conte
 				}
 			}
 			if deadline, ok := opCtx.Deadline(); ok && e.clock.Now().Add(delay).After(deadline) {
+				e.logTerminalFailure(meta, class, attempt, startTime, cid, err)
 				return &RPCFailure{
 					Method:   meta.Method,
 					Class:    class,
@@ -600,7 +663,19 @@ func (e *RPCExecutor) Do(ctx context.Context, meta RPCMeta, operation func(conte
 			}
 
 			e.metrics.ObserveWait("transient", delay)
+			e.logger.Warn("rpc retry scheduled",
+				logging.Component("rpc"),
+				logging.Operation("do"),
+				logging.Event("rpc_retry_scheduled"),
+				logging.String("rpc_method", meta.Method),
+				logging.Int("attempt", attempt),
+				logging.Duration("backoff", delay),
+				logging.ErrorCategoryField(logging.CategoryNetwork),
+				logging.Retryable(true),
+				logging.Correlation(cid),
+			)
 			if sleepErr := e.sleeper.Sleep(opCtx, delay); sleepErr != nil {
+				e.logCancelledOrFailure(meta, class, attempt, startTime, cid, sleepErr)
 				return &RPCFailure{
 					Method:   meta.Method,
 					Class:    class,
@@ -612,6 +687,7 @@ func (e *RPCExecutor) Do(ctx context.Context, meta RPCMeta, operation func(conte
 		}
 
 		// Permanent failure: no retry
+		e.logTerminalFailure(meta, class, attempt, startTime, cid, err)
 		return &RPCFailure{
 			Method:   meta.Method,
 			Class:    class,
@@ -684,4 +760,49 @@ func (e *RPCExecutor) Metrics() RPCMetrics {
 		return e.metrics
 	}
 	return NoopRPCMetrics{}
+}
+
+func (e *RPCExecutor) logCancelledOrFailure(meta RPCMeta, class RPCErrorClass, attempt int, startTime time.Time, cid string, err error) {
+	if errors.Is(err, context.Canceled) {
+		e.logger.Debug("rpc cancelled",
+			logging.Component("rpc"),
+			logging.Operation("do"),
+			logging.Event("rpc_cancelled"),
+			logging.String("rpc_method", meta.Method),
+			logging.Int("attempt", attempt),
+			logging.ErrorCategoryField(logging.CategoryCancellation),
+			logging.Correlation(cid),
+		)
+		return
+	}
+	e.logTerminalFailure(meta, class, attempt, startTime, cid, err)
+}
+
+func (e *RPCExecutor) logTerminalFailure(meta RPCMeta, class RPCErrorClass, attempt int, startTime time.Time, cid string, err error) {
+	cat, _ := logging.ClassifyError(err)
+	if cat == logging.CategoryInternal {
+		switch class {
+		case RPCFloodWait, RPCStalePeer:
+			cat = logging.CategoryTelegramRPC
+		case RPCPermission, RPCAuth:
+			cat = logging.CategoryAuthorization
+		case RPCInvalidRequest:
+			cat = logging.CategoryValidation
+		case RPCTransient:
+			cat = logging.CategoryNetwork
+		}
+	}
+	e.logger.Error("rpc failed",
+		logging.Component("rpc"),
+		logging.Operation("do"),
+		logging.Event("rpc_failed"),
+		logging.String("rpc_method", meta.Method),
+		logging.String("rpc_class", class.String()),
+		logging.Int("attempt", attempt),
+		logging.Float64("duration_ms", float64(e.clock.Now().Sub(startTime).Milliseconds())),
+		logging.ErrorCategoryField(cat),
+		logging.Retryable(false),
+		logging.Correlation(cid),
+		logging.Error(err),
+	)
 }

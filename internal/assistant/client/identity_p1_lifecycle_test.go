@@ -5,11 +5,11 @@ import (
 	"testing"
 
 	"github.com/gotd/td/tg"
-	"go.uber.org/zap"
+	"github.com/inipew/goultroid/internal/logging"
 )
 
 func TestP1AssistantRestartNeverExposesStaleInlineUsername(t *testing.T) {
-	c := NewAssistantClient(1234, "hash", "token", zap.NewNop())
+	c := NewAssistantClient(1234, "hash", "token", logging.Nop())
 	old := &tg.User{ID: 100, Username: "old_assistant_bot"}
 	old.SetBotInlinePlaceholder("Search")
 	c.mu.Lock()

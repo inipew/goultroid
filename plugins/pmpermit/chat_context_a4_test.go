@@ -8,9 +8,9 @@ import (
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/core"
 	"github.com/inipew/goultroid/internal/database"
+	"github.com/inipew/goultroid/internal/logging"
 	pmpermitSvc "github.com/inipew/goultroid/internal/services/pmpermit"
 	"github.com/inipew/goultroid/plugins/pmpermit"
-	"go.uber.org/zap"
 )
 
 func TestA4PMPermitIncomingPrivateSenderMismatchFailClosed(t *testing.T) {
@@ -19,7 +19,7 @@ func TestA4PMPermitIncomingPrivateSenderMismatchFailClosed(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	svc := pmpermitSvc.NewService(pmpermit.NewSQLiteRepository(db), &mockTelegram{}, 1, core.NewPermissions(1, nil), zap.NewNop())
+	svc := pmpermitSvc.NewService(pmpermit.NewSQLiteRepository(db), &mockTelegram{}, 1, core.NewPermissions(1, nil), logging.Nop())
 	p := pmpermit.New(svc)
 	cases := []struct {
 		name string

@@ -14,6 +14,7 @@ import (
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/core"
 	"github.com/inipew/goultroid/internal/jobs"
+	"github.com/inipew/goultroid/internal/logging/zaplog"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest/observer"
 )
@@ -61,7 +62,7 @@ func TestM6_StructuredLoggingDiagnosticsAndSecurity(t *testing.T) {
 	_, repo, _, _, _, p := initMyXLPluginWithJobs(t, dbPath, srv.URL)
 
 	coreObs, recorded := observer.New(zap.InfoLevel)
-	p.SetLogger(zap.New(coreObs))
+	p.SetLogger(zaplog.Wrap(zap.New(coreObs)))
 
 	notifyTg := &failingNotifyTgService{}
 	p.SetOwnerNotifier(1001, func() core.MessageServicer { return notifyTg })
@@ -133,7 +134,7 @@ func TestM6_NotificationFailureDoesNotAlterRunOutcome(t *testing.T) {
 	_, repo, _, _, _, p := initMyXLPluginWithJobs(t, dbPath, srv.URL)
 
 	coreObs, recorded := observer.New(zap.InfoLevel)
-	p.SetLogger(zap.New(coreObs))
+	p.SetLogger(zaplog.Wrap(zap.New(coreObs)))
 
 	notifyTg := &failingNotifyTgService{err: errors.New("telegram flood wait")}
 	p.SetOwnerNotifier(1001, func() core.MessageServicer { return notifyTg })

@@ -19,6 +19,7 @@ import (
 	"github.com/inipew/goultroid/internal/feature"
 	rootinteraction "github.com/inipew/goultroid/internal/interaction"
 	"github.com/inipew/goultroid/internal/interaction/orchestration"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/platform/network"
 	"github.com/inipew/goultroid/internal/presentation"
 	presentationtelegram "github.com/inipew/goultroid/internal/presentation/telegram"
@@ -30,7 +31,6 @@ import (
 	"github.com/inipew/goultroid/plugins/calculator"
 	"github.com/inipew/goultroid/plugins/downloader"
 	"github.com/inipew/goultroid/plugins/wikipedia"
-	"go.uber.org/zap"
 )
 
 const (
@@ -174,7 +174,7 @@ func TestP8ICombinedResourceIdleHighLoadAcceptance(t *testing.T) {
 		t.Fatalf("bind calculator assistant: %v", err)
 	}
 
-	inlineEngine := inlineservice.NewEngine(inlineRegistry, zap.NewNop())
+	inlineEngine := inlineservice.NewEngine(inlineRegistry, logging.Nop())
 	inlineEngine.SetFeatureCatalog(catalog)
 	inlineEngine.SetInteractionRuntime(sessions)
 	inlineEngine.SetPermissions(core.NewPermissions(1, []int64{2}))

@@ -12,7 +12,7 @@ import (
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/core"
 	"github.com/inipew/goultroid/internal/database"
-	"go.uber.org/zap"
+	"github.com/inipew/goultroid/internal/logging"
 )
 
 type callbackRecordingService struct {
@@ -37,7 +37,7 @@ func (s *callbackRecordingService) AnswerCallbackQuery(ctx context.Context, quer
 }
 
 func TestDispatcher_UnknownCallbackPolicyAfterLegacyRouterRemoval(t *testing.T) {
-	logger := zap.NewNop()
+	logger := logging.Nop()
 	router := core.NewRouter(".")
 	dispatcher := NewDispatcher(router, nil, nil, logger)
 
@@ -108,7 +108,7 @@ func TestDispatcher_UnknownCallbackPolicyAfterLegacyRouterRemoval(t *testing.T) 
 }
 
 func TestDispatcher_CanonicalPipeline_Normalizer(t *testing.T) {
-	logger := zap.NewNop()
+	logger := logging.Nop()
 	router := core.NewRouter(".")
 	dispatcher := NewDispatcher(router, nil, nil, logger)
 
@@ -196,7 +196,7 @@ func TestDispatcher_CanonicalPipeline_Normalizer(t *testing.T) {
 }
 
 func TestDispatcher_PeerCoalescingDeduplication(t *testing.T) {
-	logger := zap.NewNop()
+	logger := logging.Nop()
 	router := core.NewRouter(".")
 	dispatcher := NewDispatcher(router, nil, nil, logger)
 
@@ -244,7 +244,7 @@ func TestDispatcher_PeerCoalescingDeduplication(t *testing.T) {
 }
 
 func TestDispatcher_PeerCoalescingBurstDoesNotDropRepeatedPeer(t *testing.T) {
-	dispatcher := NewDispatcher(core.NewRouter("."), nil, nil, zap.NewNop())
+	dispatcher := NewDispatcher(core.NewRouter("."), nil, nil, logging.Nop())
 	if err := dispatcher.Start(context.Background()); err != nil {
 		t.Fatalf("start: %v", err)
 	}

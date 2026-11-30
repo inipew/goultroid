@@ -6,8 +6,8 @@ import (
 	"time"
 
 	"github.com/inipew/goultroid/internal/core"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/services/pmpermit"
-	"go.uber.org/zap"
 )
 
 func TestPMPermitHandleIncomingPMWithoutPeerUsesStatusBeforeTransport(t *testing.T) {
@@ -31,7 +31,7 @@ func TestPMPermitHandleIncomingPMWithoutPeerUsesStatusBeforeTransport(t *testing
 				}
 			}
 			telegram := &mockTelegram{}
-			svc := pmpermit.NewService(repo, telegram, 1001, core.NewPermissions(1001, nil), zap.NewNop())
+			svc := pmpermit.NewService(repo, telegram, 1001, core.NewPermissions(1001, nil), logging.Nop())
 			svc.SetWarnCooldown(0)
 			handled, err := svc.HandleIncomingPM(ctx, nil, senderID)
 			if err != nil || handled != tc.handled {
@@ -59,7 +59,7 @@ func TestPMPermitHandleIncomingPMNilPeerExpiredApprovalFailsClosed(t *testing.T)
 		t.Fatal(err)
 	}
 	telegram := &mockTelegram{}
-	svc := pmpermit.NewService(repo, telegram, 1001, core.NewPermissions(1001, nil), zap.NewNop())
+	svc := pmpermit.NewService(repo, telegram, 1001, core.NewPermissions(1001, nil), logging.Nop())
 	handled, err := svc.HandleIncomingPM(ctx, nil, 2002)
 	if err != nil || !handled {
 		t.Fatalf("expired approval should be intercepted: handled=%v err=%v", handled, err)
@@ -74,7 +74,7 @@ func TestPMPermitHandleIncomingPMNilPeerExpiredApprovalFailsClosed(t *testing.T)
 }
 
 func TestPMPermitHandleIncomingPMNilPeerMissingRepositoryFailsClosed(t *testing.T) {
-	svc := pmpermit.NewService(nil, &mockTelegram{}, 1001, core.NewPermissions(1001, nil), zap.NewNop())
+	svc := pmpermit.NewService(nil, &mockTelegram{}, 1001, core.NewPermissions(1001, nil), logging.Nop())
 	handled, err := svc.HandleIncomingPM(context.Background(), nil, 2002)
 	if err != nil || !handled {
 		t.Fatalf("missing DB unexpectedly granted approval: handled=%v err=%v", handled, err)

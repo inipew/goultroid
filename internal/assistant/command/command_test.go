@@ -14,11 +14,11 @@ import (
 	"github.com/inipew/goultroid/internal/core"
 	"github.com/inipew/goultroid/internal/database"
 	"github.com/inipew/goultroid/internal/execution"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/platform/filesystem"
 	"github.com/inipew/goultroid/internal/services/savedresponse"
 	"github.com/inipew/goultroid/internal/services/storage"
 	"github.com/inipew/goultroid/internal/tasks"
-	"go.uber.org/zap"
 )
 
 type fakeInteraction struct {
@@ -204,7 +204,7 @@ func configureSavedResponseRouter(
 }
 
 func TestCommandRouter_Dispatch(t *testing.T) {
-	r := command.NewRouter(zap.NewNop())
+	r := command.NewRouter(logging.Nop())
 	r.SetBotUsername("TestBot")
 	r.Register("/start", func(c *command.Context) error {
 		_, err := c.Reply("start", nil)
@@ -285,7 +285,7 @@ func TestCommandRouter_Dispatch(t *testing.T) {
 }
 
 func TestCommandRouter_CoreRouterDispatch(t *testing.T) {
-	r := command.NewRouter(zap.NewNop())
+	r := command.NewRouter(logging.Nop())
 	fake := &fakeInteraction{}
 	ctx := context.Background()
 	peer := &tg.InputPeerUser{UserID: 12345}
@@ -325,7 +325,7 @@ func TestCommandRouter_CoreRouterDispatch(t *testing.T) {
 }
 
 func TestCommandRouter_CoreRouterPrecedenceOverLocal(t *testing.T) {
-	r := command.NewRouter(zap.NewNop())
+	r := command.NewRouter(logging.Nop())
 	fake := &fakeInteraction{}
 	ctx := context.Background()
 	peer := &tg.InputPeerUser{UserID: 12345}
@@ -361,7 +361,7 @@ func TestCommandRouter_CoreRouterPrecedenceOverLocal(t *testing.T) {
 }
 
 func TestCommandRouter_Permissions(t *testing.T) {
-	r := command.NewRouter(zap.NewNop())
+	r := command.NewRouter(logging.Nop())
 	ownerID := int64(1001)
 	sudoID := int64(2002)
 	regularID := int64(3003)
@@ -451,7 +451,7 @@ func TestCommandRouter_Permissions(t *testing.T) {
 }
 
 func TestCommandRouter_ContextMessaging(t *testing.T) {
-	r := command.NewRouter(zap.NewNop())
+	r := command.NewRouter(logging.Nop())
 	ownerID := int64(1001)
 	r.SetOwner(ownerID, nil)
 
@@ -526,7 +526,7 @@ func TestCommandRouter_CoreRouterDirect(t *testing.T) {
 		t.Fatalf("failed to register core command: %v", err)
 	}
 
-	r := command.NewRouter(zap.NewNop())
+	r := command.NewRouter(logging.Nop())
 	r.SetCoreRouter(coreRouter)
 
 	fake := &fakeInteraction{}
@@ -549,7 +549,7 @@ func (*testDelayedScheduler) Schedule(context.Context, time.Duration, int64, fun
 }
 
 func TestCommandRouter_InjectsDelayedActionOwner(t *testing.T) {
-	r := command.NewRouter(zap.NewNop())
+	r := command.NewRouter(logging.Nop())
 	scheduler := &testDelayedScheduler{}
 	r.SetDelayedActions(scheduler)
 
@@ -582,7 +582,7 @@ func TestCommandRouter_DynamicSavedResponseDispatch(t *testing.T) {
 		savedresponse.NewText("hello {id}"),
 	)
 	taskClient := &immediateTaskClient{}
-	r := command.NewRouter(zap.NewNop())
+	r := command.NewRouter(logging.Nop())
 	configureSavedResponseRouter(r, bindings, taskClient)
 
 	fake := &fakeInteraction{}
@@ -619,7 +619,7 @@ func TestCommandRouter_DynamicSavedResponseRequiresTaskEngine(t *testing.T) {
 		"hello",
 		savedresponse.NewText("hello"),
 	)
-	r := command.NewRouter(zap.NewNop())
+	r := command.NewRouter(logging.Nop())
 	configureSavedResponseRouter(r, bindings, nil)
 
 	err := dispatchTest(r,
@@ -647,7 +647,7 @@ func TestCommandRouter_DynamicSavedResponseReservesMediaResource(t *testing.T) {
 	bindings, _, _, scope := newSavedResponseCommandFixture(t, "photo", response)
 	admissionErr := errors.New("stop after admission capture")
 	taskClient := &immediateTaskClient{submitErr: admissionErr}
-	r := command.NewRouter(zap.NewNop())
+	r := command.NewRouter(logging.Nop())
 	configureSavedResponseRouter(r, bindings, taskClient)
 
 	err := dispatchTest(r,
@@ -702,7 +702,7 @@ func TestCommandRouter_DynamicSavedResponseDeliversMedia(t *testing.T) {
 	responseService.SetFiles(files.ForOwner("assistant-savedresponse-test"))
 
 	taskClient := &immediateTaskClient{}
-	r := command.NewRouter(zap.NewNop())
+	r := command.NewRouter(logging.Nop())
 	r.SetSavedResponseBindings(bindings, savedresponse.NewResponseDelivery(responseService))
 	r.SetTasks(taskClient)
 
@@ -739,7 +739,7 @@ func TestCommandRouter_CanonicalAndPresentationPrecedeDynamicBindings(t *testing
 	t.Run("canonical", func(t *testing.T) {
 		bindings, _, _, _ := newSavedResponseCommandFixture(t, "ping", savedresponse.NewText("dynamic"))
 		taskClient := &immediateTaskClient{}
-		r := command.NewRouter(zap.NewNop())
+		r := command.NewRouter(logging.Nop())
 		configureSavedResponseRouter(r, bindings, taskClient)
 
 		coreRouter := core.NewRouter(".")
@@ -772,7 +772,7 @@ func TestCommandRouter_CanonicalAndPresentationPrecedeDynamicBindings(t *testing
 	t.Run("presentation", func(t *testing.T) {
 		bindings, _, _, _ := newSavedResponseCommandFixture(t, "start", savedresponse.NewText("dynamic"))
 		taskClient := &immediateTaskClient{}
-		r := command.NewRouter(zap.NewNop())
+		r := command.NewRouter(logging.Nop())
 		configureSavedResponseRouter(r, bindings, taskClient)
 		r.Register("/start", func(c *command.Context) error {
 			_, err := c.Reply("presentation", nil)
@@ -818,7 +818,7 @@ func TestCommandRouter_DynamicSavedResponseFailsClosedAcrossProviderReload(t *te
 		t.Cleanup(reloaded.Close)
 	}
 
-	r := command.NewRouter(zap.NewNop())
+	r := command.NewRouter(logging.Nop())
 	configureSavedResponseRouter(r, bindings, taskClient)
 	fake := &fakeInteraction{}
 	err := dispatchTest(r,
@@ -842,7 +842,7 @@ func TestCommandRouter_UnknownCommandStillReturnsUnknownAfterDynamicLookup(t *te
 		"known",
 		savedresponse.NewText("known"),
 	)
-	r := command.NewRouter(zap.NewNop())
+	r := command.NewRouter(logging.Nop())
 	configureSavedResponseRouter(r, bindings, &immediateTaskClient{})
 
 	err := dispatchTest(r,
@@ -863,7 +863,7 @@ func TestCommandRouter_DynamicSavedResponseFailsClosedWithoutDelivery(t *testing
 		"misconfigured",
 		savedresponse.NewText("must not send"),
 	)
-	r := command.NewRouter(zap.NewNop())
+	r := command.NewRouter(logging.Nop())
 	r.SetSavedResponseBindings(bindings, nil)
 	r.SetTasks(&immediateTaskClient{})
 
@@ -886,7 +886,7 @@ func TestCommandRouter_CanonicalNamespaceBlocksDynamicFallback(t *testing.T) {
 		savedresponse.NewText("dynamic must not shadow canonical"),
 	)
 	taskClient := &immediateTaskClient{}
-	r := command.NewRouter(zap.NewNop())
+	r := command.NewRouter(logging.Nop())
 	configureSavedResponseRouter(r, bindings, taskClient)
 
 	coreRouter := core.NewRouter(".")
@@ -919,7 +919,7 @@ func TestCommandRouter_CanonicalNamespaceBlocksDynamicFallback(t *testing.T) {
 }
 
 func TestCommandRouter_DispatchMessagePreservesReplyIdentity(t *testing.T) {
-	r := command.NewRouter(zap.NewNop())
+	r := command.NewRouter(logging.Nop())
 	coreRouter := core.NewRouter(".")
 	var gotMessageID, gotReplyToID int
 	if err := coreRouter.Register(core.Command{

@@ -10,8 +10,8 @@ import (
 
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/core"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/services/savedresponse"
-	"go.uber.org/zap"
 )
 
 var (
@@ -61,7 +61,7 @@ type Service struct {
 	svcFunc       func() TelegramService
 	ownerID       int64
 	perms         *core.Permissions
-	logger        *zap.Logger
+	logger        logging.Logger
 	enabled       bool
 	maxWarns      int
 	warnCooldown  time.Duration
@@ -85,9 +85,9 @@ type approvalCacheEntry struct {
 	expiresAt time.Time
 }
 
-func NewService(repo Repository, svc any, ownerID int64, perms *core.Permissions, logger *zap.Logger) *Service {
+func NewService(repo Repository, svc any, ownerID int64, perms *core.Permissions, logger logging.Logger) *Service {
 	if logger == nil {
-		logger = zap.NewNop()
+		logger = logging.Nop()
 	}
 	s := &Service{
 		repo:         repo,
@@ -459,20 +459,20 @@ func (s *Service) AutoApproveOutgoing(ctx context.Context, peer tg.InputPeerClas
 	s.approvedCache.Store(userID, approvalCacheEntry{})
 	ids, idsErr := s.getWarnIDs(ctx, userID)
 	if idsErr != nil {
-		s.logger.Warn("failed to load PM warning IDs for cleanup", zap.Int64("user_id", userID), zap.Error(idsErr))
+		s.logger.Warn("failed to load PM warning IDs for cleanup", logging.Int64("user_id", userID), logging.Error(idsErr))
 	}
 	if len(ids) > 0 {
 		if svc := s.getService(); svc != nil {
 			if err := svc.DeleteMessage(ctx, peer, ids); err != nil {
-				s.logger.Warn("failed to delete warning messages on auto-approve", zap.Int64("user_id", userID), zap.Error(err))
+				s.logger.Warn("failed to delete warning messages on auto-approve", logging.Int64("user_id", userID), logging.Error(err))
 			}
 		}
 	}
 	if err := s.clearWarnIDs(ctx, userID); err != nil {
-		s.logger.Warn("failed to clear PM warning IDs", zap.Int64("user_id", userID), zap.Error(err))
+		s.logger.Warn("failed to clear PM warning IDs", logging.Int64("user_id", userID), logging.Error(err))
 	}
 	if err := s.repo.ResetPMWarn(ctx, userID); err != nil {
-		s.logger.Warn("failed to reset PM warn count after auto-approval", zap.Int64("user_id", userID), zap.Error(err))
+		s.logger.Warn("failed to reset PM warn count after auto-approval", logging.Int64("user_id", userID), logging.Error(err))
 	}
 	s.publishEvent("auto_approve", userID, "", 0, "outgoing auto-approved", true, "")
 	return nil
@@ -502,7 +502,7 @@ func (s *Service) Approve(ctx context.Context, userID int64, reason string, dura
 		return fmt.Errorf("persist storage-only PM approval: %w", err)
 	}
 	if err := s.repo.ResetPMWarn(ctx, userID); err != nil {
-		s.logger.Warn("failed to reset PM warn count", zap.Int64("user_id", userID), zap.Error(err))
+		s.logger.Warn("failed to reset PM warn count", logging.Int64("user_id", userID), logging.Error(err))
 	}
 	entry := approvalCacheEntry{}
 	if exp != nil {
@@ -510,7 +510,7 @@ func (s *Service) Approve(ctx context.Context, userID int64, reason string, dura
 	}
 	s.approvedCache.Store(userID, entry)
 	if err := s.clearWarnIDs(ctx, userID); err != nil {
-		s.logger.Warn("failed to clear PM warning IDs", zap.Int64("user_id", userID), zap.Error(err))
+		s.logger.Warn("failed to clear PM warning IDs", logging.Int64("user_id", userID), logging.Error(err))
 	}
 	s.publishEvent("approve", userID, "", 0, reason, true, "")
 	return nil
@@ -527,10 +527,10 @@ func (s *Service) Disapprove(ctx context.Context, userID int64) error {
 	}
 	s.approvedCache.Delete(userID)
 	if err := s.clearWarnIDs(ctx, userID); err != nil {
-		s.logger.Warn("failed to clear PM warning IDs", zap.Int64("user_id", userID), zap.Error(err))
+		s.logger.Warn("failed to clear PM warning IDs", logging.Int64("user_id", userID), logging.Error(err))
 	}
 	if err := s.repo.ResetPMWarn(ctx, userID); err != nil {
-		s.logger.Warn("failed to reset PM warnings after disapproval", zap.Int64("user_id", userID), zap.Error(err))
+		s.logger.Warn("failed to reset PM warnings after disapproval", logging.Int64("user_id", userID), logging.Error(err))
 	}
 	s.publishEvent("disapprove", userID, "", 0, "approval revoked", true, "")
 	return nil
@@ -557,10 +557,10 @@ func (s *Service) Unblock(ctx context.Context, peer tg.InputPeerClass, userID in
 	}
 	s.approvedCache.Delete(userID)
 	if err := s.clearWarnIDs(ctx, userID); err != nil {
-		s.logger.Warn("failed to clear PM warning IDs", zap.Int64("user_id", userID), zap.Error(err))
+		s.logger.Warn("failed to clear PM warning IDs", logging.Int64("user_id", userID), logging.Error(err))
 	}
 	if err := s.repo.ResetPMWarn(ctx, userID); err != nil {
-		s.logger.Warn("failed to reset PM warnings after unblock", zap.Int64("user_id", userID), zap.Error(err))
+		s.logger.Warn("failed to reset PM warnings after unblock", logging.Int64("user_id", userID), logging.Error(err))
 	}
 	s.publishEvent("unblock", userID, "", 0, "unblocked by user", true, "")
 	return nil
@@ -625,7 +625,7 @@ func (s *Service) HandleIncomingPM(ctx context.Context, peer tg.InputPeerClass, 
 	// 3. Approval check
 	approved, err := s.isApprovedLocked(ctx, senderID)
 	if err != nil {
-		s.logger.Warn("pm permit approval check failed", zap.Error(err), zap.Int64("sender_id", senderID))
+		s.logger.Warn("pm permit approval check failed", logging.Error(err), logging.Int64("sender_id", senderID))
 		return true, nil
 	}
 	if approved {
@@ -638,7 +638,7 @@ func (s *Service) HandleIncomingPM(ctx context.Context, peer tg.InputPeerClass, 
 	// 4. Blocked state handling: SILENT DROP (no reply loop!)
 	rec, readErr := s.repo.GetPMRecord(ctx, senderID)
 	if readErr != nil {
-		s.logger.Warn("PM state check failed closed", zap.Int64("sender_id", senderID), zap.Error(readErr))
+		s.logger.Warn("PM state check failed closed", logging.Int64("sender_id", senderID), logging.Error(readErr))
 		return true, nil
 	}
 	if rec != nil && rec.Status == StatusBlocked {
@@ -662,7 +662,7 @@ func (s *Service) HandleIncomingPM(ctx context.Context, peer tg.InputPeerClass, 
 	// 6. Warning counter increment
 	warnCount, err := s.repo.IncrementPMWarn(ctx, senderID)
 	if err != nil {
-		s.logger.Warn("failed to increment pm warn", zap.Error(err))
+		s.logger.Warn("failed to increment pm warn", logging.Error(err))
 		return true, nil
 	}
 	s.mu.RLock()
@@ -675,15 +675,15 @@ func (s *Service) HandleIncomingPM(ctx context.Context, peer tg.InputPeerClass, 
 
 	if warnCount >= maxWarns {
 		if err := s.blockWithPeerLocked(ctx, peer, senderID, "exceeded pm warning threshold"); err != nil {
-			s.logger.Warn("failed to apply PM block", zap.Int64("sender_id", senderID), zap.Error(err))
+			s.logger.Warn("failed to apply PM block", logging.Int64("sender_id", senderID), logging.Error(err))
 			return true, nil
 		}
 		msg, err := s.sendTemplate(ctx, svc, peer, pmLimitResponse, pmLimitTemplate, savedresponse.TemplateVars{})
 		if err != nil {
-			s.logger.Warn("failed to send pm limit reached message", zap.Int64("user_id", senderID), zap.Error(err))
+			s.logger.Warn("failed to send pm limit reached message", logging.Int64("user_id", senderID), logging.Error(err))
 		} else if msg != nil {
 			if err := s.addWarnID(ctx, senderID, msg.ID); err != nil {
-				s.logger.Warn("PM limit warning ID not persisted", zap.Int64("sender_id", senderID), zap.Error(err))
+				s.logger.Warn("PM limit warning ID not persisted", logging.Int64("sender_id", senderID), logging.Error(err))
 			}
 		}
 		return true, nil
@@ -696,10 +696,10 @@ func (s *Service) HandleIncomingPM(ctx context.Context, peer tg.InputPeerClass, 
 		},
 	})
 	if err != nil {
-		s.logger.Warn("failed to send pm warning message", zap.Int64("user_id", senderID), zap.Error(err))
+		s.logger.Warn("failed to send pm warning message", logging.Int64("user_id", senderID), logging.Error(err))
 	} else if msg != nil {
 		if err := s.addWarnID(ctx, senderID, msg.ID); err != nil {
-			s.logger.Warn("PM warning ID not persisted", zap.Int64("sender_id", senderID), zap.Error(err))
+			s.logger.Warn("PM warning ID not persisted", logging.Int64("sender_id", senderID), logging.Error(err))
 		}
 	}
 	s.publishEvent("warn", senderID, "", warnCount, fmt.Sprintf("warning %d/%d", warnCount, maxWarns), true, "")

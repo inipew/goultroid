@@ -9,8 +9,8 @@ import (
 	"github.com/inipew/goultroid/internal/addon"
 	"github.com/inipew/goultroid/internal/core"
 	"github.com/inipew/goultroid/internal/database"
+	"github.com/inipew/goultroid/internal/logging"
 	pluginAddon "github.com/inipew/goultroid/plugins/addon"
-	"go.uber.org/zap"
 )
 
 type mockTelegram struct {
@@ -45,7 +45,7 @@ func TestAddonPlugin(t *testing.T) {
 	db := setupTestDB(t)
 	repo := addon.NewSQLiteRepository(db)
 	gate := addon.NewCapabilityGate()
-	mgr := addon.NewManager(repo, gate, "1.0.0", zap.NewNop())
+	mgr := addon.NewManager(repo, gate, "1.0.0", logging.Nop())
 
 	p := pluginAddon.New(mgr)
 	if p.Name() != "addon" {
@@ -140,7 +140,7 @@ func TestAddonPluginPrivilegedGrantAndRevoke(t *testing.T) {
 	db := setupTestDB(t)
 	repo := addon.NewSQLiteRepository(db)
 	gate := addon.NewCapabilityGate()
-	mgr := addon.NewManager(repo, gate, "1.0.0", zap.NewNop())
+	mgr := addon.NewManager(repo, gate, "1.0.0", logging.Nop())
 	p := pluginAddon.New(mgr)
 	cmd := p.Commands()[0]
 

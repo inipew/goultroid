@@ -9,12 +9,14 @@ import (
 	"time"
 
 	"github.com/inipew/goultroid/internal/execution"
+	"github.com/inipew/goultroid/internal/logging"
+	"github.com/inipew/goultroid/internal/logging/zaplog"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 )
 
 func TestCommandExecutor_Success(t *testing.T) {
-	logger := zap.NewNop()
+	logger := logging.Nop()
 	cooldown := NewCooldownTracker()
 	exec := NewCommandExecutor(logger, cooldown, 5*time.Second)
 
@@ -43,7 +45,7 @@ func TestCommandExecutor_Success(t *testing.T) {
 }
 
 func TestCommandExecutor_PermissionDenied(t *testing.T) {
-	logger := zap.NewNop()
+	logger := logging.Nop()
 	cooldown := NewCooldownTracker()
 	exec := NewCommandExecutor(logger, cooldown, 5*time.Second)
 
@@ -71,7 +73,7 @@ func TestCommandExecutor_PermissionDenied(t *testing.T) {
 }
 
 func TestCommandExecutor_PanicRecovery(t *testing.T) {
-	logger := zap.NewNop()
+	logger := logging.Nop()
 	cooldown := NewCooldownTracker()
 	exec := NewCommandExecutor(logger, cooldown, 5*time.Second)
 
@@ -95,7 +97,7 @@ func TestCommandExecutor_PanicRecovery(t *testing.T) {
 }
 
 func TestCommandExecutor_WithMetrics(t *testing.T) {
-	logger := zap.NewNop()
+	logger := logging.Nop()
 	exec := NewCommandExecutor(logger, nil, 5*time.Second)
 	metrics := NewDefaultMetricsTracker()
 	exec.SetMetrics(metrics)
@@ -128,7 +130,7 @@ func TestCommandExecutor_WithMetrics(t *testing.T) {
 }
 
 func TestCommandExecutor_SurfaceEnforcement(t *testing.T) {
-	logger := zap.NewNop()
+	logger := logging.Nop()
 	exec := NewCommandExecutor(logger, nil, 5*time.Second)
 
 	// Command enabled ONLY for Assistant surface
@@ -170,7 +172,7 @@ func TestCommandExecutor_UsageErrorNotLoggedAsFailure(t *testing.T) {
 	coreWriter := zapcore.AddSync(&buf)
 	logger := zap.New(zapcore.NewCore(coreEncoder, coreWriter, zap.DebugLevel))
 
-	exec := NewCommandExecutor(logger, nil, 5*time.Second)
+	exec := NewCommandExecutor(zaplog.Wrap(logger), nil, 5*time.Second)
 
 	cmd := Command{
 		Name:       "schedule",

@@ -13,6 +13,7 @@ import (
 	"github.com/inipew/goultroid/internal/core"
 	"github.com/inipew/goultroid/internal/feature"
 	rootinteraction "github.com/inipew/goultroid/internal/interaction"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/runtime"
 	broadcastsvc "github.com/inipew/goultroid/internal/services/broadcast"
 	"github.com/inipew/goultroid/internal/services/inline"
@@ -20,7 +21,6 @@ import (
 	"github.com/inipew/goultroid/internal/services/savedresponse"
 	"github.com/inipew/goultroid/internal/settings"
 	"github.com/inipew/goultroid/internal/tasks"
-	"go.uber.org/zap"
 )
 
 type Client interface {
@@ -50,7 +50,7 @@ type Client interface {
 
 type AssistantApp struct {
 	client *client.AssistantClient
-	logger *zap.Logger
+	logger logging.Logger
 }
 
 var _ Client = (*AssistantApp)(nil)
@@ -85,9 +85,9 @@ func (a *AssistantApp) Health(ctx context.Context) runtime.ComponentHealth {
 	}
 }
 
-func NewApp(appID int, appHash string, botToken string, logger *zap.Logger) *AssistantApp {
+func NewApp(appID int, appHash string, botToken string, logger logging.Logger) *AssistantApp {
 	if logger == nil {
-		logger = zap.NewNop()
+		logger = logging.Nop()
 	}
 	return &AssistantApp{client: client.NewAssistantClient(appID, appHash, botToken, logger), logger: logger}
 }

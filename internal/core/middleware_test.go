@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/inipew/goultroid/internal/logging/zaplog"
 	"go.uber.org/zap/zaptest"
 )
 
@@ -50,7 +51,7 @@ func TestChain_ExecutionOrder(t *testing.T) {
 }
 
 func TestRecoveryMiddleware(t *testing.T) {
-	logger := zaptest.NewLogger(t)
+	logger := zaplog.Wrap(zaptest.NewLogger(t))
 	m := RecoveryMiddleware(logger)
 
 	panickingHandler := func(ctx *Context) error {
@@ -65,7 +66,7 @@ func TestRecoveryMiddleware(t *testing.T) {
 }
 
 func TestLoggingMiddleware(t *testing.T) {
-	logger := zaptest.NewLogger(t)
+	logger := zaplog.Wrap(zaptest.NewLogger(t))
 	m := LoggingMiddleware(logger)
 
 	ctx := &Context{
@@ -258,7 +259,7 @@ func TestCooldownMiddleware(t *testing.T) {
 }
 
 func TestCorrelationMiddleware(t *testing.T) {
-	logger := zaptest.NewLogger(t)
+	logger := zaplog.Wrap(zaptest.NewLogger(t))
 	m := CorrelationMiddleware(logger)
 
 	// 1. Without pre-existing correlation ID: should generate one starting with req-

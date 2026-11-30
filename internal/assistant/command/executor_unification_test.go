@@ -10,7 +10,7 @@ import (
 	"github.com/inipew/goultroid/internal/assistant/command"
 	"github.com/inipew/goultroid/internal/core"
 	"github.com/inipew/goultroid/internal/execution"
-	"go.uber.org/zap"
+	"github.com/inipew/goultroid/internal/logging"
 )
 
 type denyCanonicalLimiter struct{ calls atomic.Int32 }
@@ -21,12 +21,12 @@ func (l *denyCanonicalLimiter) Allow(string) bool {
 }
 
 func TestAssistantCanonicalCommandUsesSharedExecutor(t *testing.T) {
-	r := command.NewRouter(zap.NewNop())
+	r := command.NewRouter(logging.Nop())
 	client := &inlineTaskClient{}
 	r.SetTasks(client)
 
 	limiter := &denyCanonicalLimiter{}
-	executor := core.NewCommandExecutor(zap.NewNop(), core.NewCooldownTracker(), 30*time.Second)
+	executor := core.NewCommandExecutor(logging.Nop(), core.NewCooldownTracker(), 30*time.Second)
 	executor.SetRateLimiter(limiter)
 	r.SetCommandExecutor(executor)
 
@@ -59,11 +59,11 @@ func TestAssistantCanonicalCommandUsesSharedExecutor(t *testing.T) {
 }
 
 func TestAssistantCanonicalExecutorHonorsAssistantPermissionOverride(t *testing.T) {
-	r := command.NewRouter(zap.NewNop())
+	r := command.NewRouter(logging.Nop())
 	client := &inlineTaskClient{}
 	r.SetTasks(client)
 	r.SetOwner(100, nil)
-	r.SetCommandExecutor(core.NewCommandExecutor(zap.NewNop(), core.NewCooldownTracker(), 30*time.Second))
+	r.SetCommandExecutor(core.NewCommandExecutor(logging.Nop(), core.NewCooldownTracker(), 30*time.Second))
 
 	everyone := core.PermissionEveryone
 	called := false

@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/services/pmrelay"
-	"go.uber.org/zap"
 )
 
 func touchAssistantAudience(
@@ -13,7 +13,7 @@ func touchAssistantAudience(
 	registry pmrelay.AudienceRegistry,
 	userID int64,
 	source pmrelay.AudienceSource,
-	logger *zap.Logger,
+	logger logging.Logger,
 ) {
 	if registry == nil || userID <= 0 {
 		return
@@ -24,9 +24,12 @@ func touchAssistantAudience(
 		SeenAt: time.Now().UTC(),
 	}); err != nil && logger != nil {
 		logger.Warn("assistant: audience registry touch failed",
-			zap.Int64("user_id", userID),
-			zap.Uint8("source", uint8(source)),
-			zap.Error(err),
+			logging.Component("assistant"),
+			logging.Operation("audience"),
+			logging.Event("audience_touch_failed"),
+			logging.Int64("user_id", userID),
+			logging.Int("source", int(source)),
+			logging.Error(err),
 		)
 	}
 }

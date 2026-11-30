@@ -9,8 +9,8 @@ import (
 	"github.com/inipew/goultroid/internal/assistant/command"
 	"github.com/inipew/goultroid/internal/assistant/interaction"
 	"github.com/inipew/goultroid/internal/assistant/peer"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/services/pmrelay"
-	"go.uber.org/zap"
 )
 
 type precedenceResolver struct{}
@@ -93,9 +93,9 @@ func dispatchPrecedenceMessage(t *testing.T, deps UpdateHandlerDeps, message *tg
 
 func basePrecedenceDeps(input interactionIngressPort, relay relayMessageIngress) UpdateHandlerDeps {
 	return UpdateHandlerDeps{
-		Logger:             zap.NewNop(),
+		Logger:             logging.Nop(),
 		Resolver:           precedenceResolver{},
-		Interaction:        interaction.NewClientInteraction(nil, zap.NewNop()),
+		Interaction:        interaction.NewClientInteraction(nil, logging.Nop()),
 		InteractionIngress: input,
 		RelayIngress:       relay,
 	}
@@ -201,7 +201,7 @@ func TestRelayPrecedenceInputClassificationErrorFailsClosed(t *testing.T) {
 func TestRelayVisitorFallbackDoesNotRequireInteractionPresentation(t *testing.T) {
 	relay := &precedenceRelayIngress{visitorHandled: true}
 	dispatchPrecedenceMessage(t, UpdateHandlerDeps{
-		Logger:       zap.NewNop(),
+		Logger:       logging.Nop(),
 		RelayIngress: relay,
 	}, &tg.Message{
 		ID:      12,
@@ -218,9 +218,9 @@ func TestRelayVisitorFallbackSurvivesInteractionPeerResolutionFailure(t *testing
 	input := &precedenceTextIngress{handled: true}
 	relay := &precedenceRelayIngress{visitorHandled: true}
 	dispatchPrecedenceMessage(t, UpdateHandlerDeps{
-		Logger:             zap.NewNop(),
+		Logger:             logging.Nop(),
 		Resolver:           precedenceFailingResolver{},
-		Interaction:        interaction.NewClientInteraction(nil, zap.NewNop()),
+		Interaction:        interaction.NewClientInteraction(nil, logging.Nop()),
 		InteractionIngress: input,
 		RelayIngress:       relay,
 	}, &tg.Message{
@@ -299,7 +299,7 @@ func TestRelayPrecedenceTargetedCancelUsesAuthenticatedBotIdentity(t *testing.T)
 	input := &precedenceTextIngress{handled: true}
 	relay := &precedenceRelayIngress{ownerHandled: true, visitorHandled: true}
 	deps := basePrecedenceDeps(input, relay)
-	cmdRouter := command.NewRouter(zap.NewNop())
+	cmdRouter := command.NewRouter(logging.Nop())
 	cmdRouter.SetBotUsername("Assistant")
 	deps.CmdRouter = cmdRouter
 
@@ -321,7 +321,7 @@ func TestRelayPrecedenceCancelForAnotherBotIsIgnored(t *testing.T) {
 	input := &precedenceTextIngress{handled: true}
 	relay := &precedenceRelayIngress{ownerHandled: true, visitorHandled: true}
 	deps := basePrecedenceDeps(input, relay)
-	cmdRouter := command.NewRouter(zap.NewNop())
+	cmdRouter := command.NewRouter(logging.Nop())
 	cmdRouter.SetBotUsername("Assistant")
 	deps.CmdRouter = cmdRouter
 

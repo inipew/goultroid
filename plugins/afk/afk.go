@@ -13,10 +13,10 @@ import (
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/core"
 	"github.com/inipew/goultroid/internal/execution"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/plugin"
 	"github.com/inipew/goultroid/internal/services/savedresponse"
 	"github.com/inipew/goultroid/internal/tasks"
-	"go.uber.org/zap"
 )
 
 var (
@@ -75,7 +75,7 @@ type Plugin struct {
 	ownerUsername      string
 	svcFunc            func() TelegramService
 	resolver           core.PeerResolver
-	logger             *zap.Logger
+	logger             logging.Logger
 	welcomePrivateOnly bool
 	welcomeDeleteDelay time.Duration
 	stateMu            sync.RWMutex
@@ -213,15 +213,25 @@ func (p *Plugin) getResolver() core.PeerResolver {
 	defer p.stateMu.RUnlock()
 	return p.resolver
 }
-func (p *Plugin) SetLogger(logger *zap.Logger) {
+func (p *Plugin) SetLogger(logger logging.Logger) {
+	if logger == nil {
+		logger = logging.Nop()
+	}
 	p.stateMu.Lock()
 	p.logger = logger
 	p.stateMu.Unlock()
 }
-func (p *Plugin) getLogger() *zap.Logger {
+func (p *Plugin) getLogger() logging.Logger {
+	if p == nil {
+		return logging.Nop()
+	}
 	p.stateMu.RLock()
-	defer p.stateMu.RUnlock()
-	return p.logger
+	l := p.logger
+	p.stateMu.RUnlock()
+	if l == nil {
+		return logging.Nop()
+	}
+	return l
 }
 func (p *Plugin) SetWelcomePrivateOnly(privateOnly bool) {
 	p.stateMu.Lock()
@@ -290,9 +300,13 @@ func (p *Plugin) loadState(ctx context.Context) error {
 	}
 	status, err := p.db.GetAFK(ctx, p.ownerID)
 	if err != nil {
-		if logger := p.getLogger(); logger != nil {
-			logger.Error("failed to load initial AFK status from database", zap.Error(err))
-		}
+		p.getLogger().Error("failed to load initial AFK status from database",
+			logging.Component("afk"),
+			logging.Operation("init"),
+			logging.Event("afk_load_failed"),
+			logging.Correlation(logging.CorrelationID(ctx)),
+			logging.Error(err),
+		)
 		return fmt.Errorf("load AFK state: %w", err)
 	}
 	if status != nil && status.IsAFK {
@@ -430,9 +444,13 @@ func (p *Plugin) enableAFKLocked(ctx context.Context, reason string) error {
 	ownerID := p.ownerID
 	if p.db != nil && ownerID != 0 {
 		if err := p.db.SetAFK(ctx, ownerID, true, reason); err != nil {
-			if logger := p.getLogger(); logger != nil {
-				logger.Warn("failed to persist AFK status to database", zap.Error(err))
-			}
+			p.getLogger().Warn("failed to persist AFK status to database",
+				logging.Component("afk"),
+				logging.Operation("enable"),
+				logging.Event("afk_persist_failed"),
+				logging.Correlation(logging.CorrelationID(ctx)),
+				logging.Error(err),
+			)
 			return fmt.Errorf("persist AFK enable: %w", err)
 		}
 	}
@@ -457,9 +475,13 @@ func (p *Plugin) disableAFKLocked(ctx context.Context) (string, bool, error) {
 	ownerID := p.ownerID
 	if p.db != nil && ownerID != 0 {
 		if err := p.db.SetAFK(ctx, ownerID, false, ""); err != nil {
-			if logger := p.getLogger(); logger != nil {
-				logger.Warn("failed to deactivate AFK status in database", zap.Error(err))
-			}
+			p.getLogger().Warn("failed to deactivate AFK status in database",
+				logging.Component("afk"),
+				logging.Operation("disable"),
+				logging.Event("afk_deactivate_failed"),
+				logging.Correlation(logging.CorrelationID(ctx)),
+				logging.Error(err),
+			)
 			return "", false, fmt.Errorf("persist AFK disable: %w", err)
 		}
 	}
@@ -494,9 +516,13 @@ func (p *Plugin) HandleMessageEvent(ctx context.Context, message *core.MessageEn
 		}
 		dur, changed, err := p.disableAFK(ctx)
 		if err != nil {
-			if logger := p.getLogger(); logger != nil {
-				logger.Warn("failed to auto-deactivate AFK status", zap.Error(err))
-			}
+			p.getLogger().Warn("failed to auto-deactivate AFK status",
+				logging.Component("afk"),
+				logging.Operation("message"),
+				logging.Event("afk_auto_deactivate_failed"),
+				logging.Correlation(logging.CorrelationID(ctx)),
+				logging.Error(err),
+			)
 			return nil
 		}
 		if !changed {
@@ -507,9 +533,14 @@ func (p *Plugin) HandleMessageEvent(ctx context.Context, message *core.MessageEn
 		// unknown kind; only private dialogs and known groups are eligible.
 		if message.IsPrivate() || (message.IsGroup() && !p.isWelcomePrivateOnly()) {
 			if err := p.submitWelcomeEffect(ctx, message, dur); err != nil {
-				if logger := p.getLogger(); logger != nil {
-					logger.Warn("AFK welcome effect admission failed", zap.Error(err), zap.Int64("chat_id", message.ChatID))
-				}
+				p.getLogger().Warn("AFK welcome effect admission failed",
+					logging.Component("afk"),
+					logging.Operation("welcome"),
+					logging.Event("afk_welcome_admission_failed"),
+					logging.Correlation(logging.CorrelationID(ctx)),
+					logging.Error(err),
+					logging.Int64("chat_id", message.ChatID),
+				)
 			}
 		}
 		return nil
@@ -583,24 +614,40 @@ func (p *Plugin) HandleMessageEvent(ctx context.Context, message *core.MessageEn
 	sinceStr := formatDuration(time.Since(st.since))
 	if _, err := p.sendTemplateContext(ctx, svc, peer, afkAutoReplyResponse, afkAutoReplyTemplate, afkTemplateVars(st.reason, sinceStr), core.MessageSendContext{ReplyToID: message.ID, TopicID: message.TopicID}); err != nil {
 		p.rollbackCooldown(chatID, senderID)
-		if logger := p.getLogger(); logger != nil {
-			logger.Warn("failed to send AFK auto-reply", zap.Error(err), zap.Int64("chat_id", chatID), zap.Int64("sender_id", senderID))
-		}
+		p.getLogger().Warn("failed to send AFK auto-reply",
+			logging.Component("afk"),
+			logging.Operation("autoreply"),
+			logging.Event("afk_autoreply_failed"),
+			logging.Correlation(logging.CorrelationID(ctx)),
+			logging.Error(err),
+			logging.Int64("chat_id", chatID),
+			logging.Int64("sender_id", senderID),
+		)
 	}
 	return nil
 }
 func (p *Plugin) sendWelcome(ctx context.Context, svc TelegramService, message *core.MessageEnvelope, dur string, scope *plugin.Scope) error {
 	peer := p.resolveEnvelopePeer(ctx, message)
 	if peer == nil {
-		if logger := p.getLogger(); logger != nil {
-			logger.Warn("failed to resolve welcome back peer; sending to Saved Messages", zap.Int64("chat_id", message.ChatID))
-		}
+		p.getLogger().Warn("failed to resolve welcome back peer; sending to Saved Messages",
+			logging.Component("afk"),
+			logging.Operation("welcome"),
+			logging.Event("afk_welcome_peer_fallback"),
+			logging.Correlation(logging.CorrelationID(ctx)),
+			logging.Int64("chat_id", message.ChatID),
+		)
 		peer = &tg.InputPeerSelf{}
 	}
 	sent, err := p.sendTemplate(ctx, svc, peer, afkWelcomeResponse, afkWelcomeTemplate, afkTemplateVars("", dur))
 	if err != nil {
-		if logger := p.getLogger(); logger != nil && ctx.Err() == nil {
-			logger.Warn("failed to send welcome back message", zap.Error(err))
+		if ctx.Err() == nil {
+			p.getLogger().Warn("failed to send welcome back message",
+				logging.Component("afk"),
+				logging.Operation("welcome"),
+				logging.Event("afk_welcome_send_failed"),
+				logging.Correlation(logging.CorrelationID(ctx)),
+				logging.Error(err),
+			)
 		}
 		return err
 	}
@@ -635,14 +682,25 @@ func (p *Plugin) deleteWelcomeAfterInScope(scope *plugin.Scope, svc TelegramServ
 		deleteCtx, cancel := context.WithTimeout(scopeCtx, 15*time.Second)
 		defer cancel()
 		if err := svc.DeleteMessage(deleteCtx, peer, []int{messageID}); err != nil {
-			if logger := p.getLogger(); logger != nil && deleteCtx.Err() == nil {
-				logger.Warn("failed to auto-delete welcome back message", zap.Int("message_id", messageID), zap.Error(err))
+			if deleteCtx.Err() == nil {
+				p.getLogger().Warn("failed to auto-delete welcome back message",
+					logging.Component("afk"),
+					logging.Operation("welcome_cleanup"),
+					logging.Event("afk_welcome_delete_failed"),
+					logging.Correlation(logging.CorrelationID(deleteCtx)),
+					logging.Int("message_id", messageID),
+					logging.Error(err),
+				)
 			}
 		}
 	}); err != nil {
-		if logger := p.getLogger(); logger != nil {
-			logger.Debug("welcome back deletion not scheduled", zap.Int("message_id", messageID), zap.Error(err))
-		}
+		p.getLogger().Debug("welcome back deletion not scheduled",
+			logging.Component("afk"),
+			logging.Operation("welcome_cleanup"),
+			logging.Event("afk_welcome_delete_unscheduled"),
+			logging.Int("message_id", messageID),
+			logging.Error(err),
+		)
 	}
 }
 

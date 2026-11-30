@@ -12,6 +12,7 @@ import (
 
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/core"
+	"github.com/inipew/goultroid/internal/logging/zaplog"
 	"github.com/inipew/goultroid/internal/services/userlog"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest/observer"
@@ -87,7 +88,7 @@ func TestN8_A2_MissingMessageServicerAndOwnerIDDiagnostics(t *testing.T) {
 		dbPath := filepath.Join(t.TempDir(), "n8_a2.db")
 		_, _, _, _, _, p := initMyXLPluginWithJobs(t, dbPath, "")
 		coreObs, logs := observer.New(zap.InfoLevel)
-		p.SetLogger(zap.New(coreObs))
+		p.SetLogger(zaplog.Wrap(zap.New(coreObs)))
 		return p, logs
 	}
 

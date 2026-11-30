@@ -10,8 +10,8 @@ import (
 	"github.com/inipew/goultroid/internal/assistant/command"
 	"github.com/inipew/goultroid/internal/core"
 	"github.com/inipew/goultroid/internal/execution"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/tasks"
-	"go.uber.org/zap"
 )
 
 type inlineTicket struct {
@@ -51,7 +51,7 @@ func (c *inlineTaskClient) Snapshot(tasks.TaskID) (tasks.TaskSnapshot, bool) {
 }
 
 func TestCommandRouter_ResourceCommandUsesTaskClient(t *testing.T) {
-	r := command.NewRouter(zap.NewNop())
+	r := command.NewRouter(logging.Nop())
 	client := &inlineTaskClient{}
 	r.SetTasks(client)
 
@@ -88,7 +88,7 @@ func TestCommandRouter_ResourceCommandUsesTaskClient(t *testing.T) {
 }
 
 func TestCommandRouter_ResourceCommandFailsClosedWithoutTaskClient(t *testing.T) {
-	r := command.NewRouter(zap.NewNop())
+	r := command.NewRouter(logging.Nop())
 	coreRouter := core.NewRouter(".")
 	if err := coreRouter.Register(core.Command{
 		Name:      "resourceheavy",
@@ -107,7 +107,7 @@ func TestCommandRouter_ResourceCommandFailsClosedWithoutTaskClient(t *testing.T)
 }
 
 func TestCommandRouter_P7JGroupTaskOrderingIsTopicScoped(t *testing.T) {
-	r := command.NewRouter(zap.NewNop())
+	r := command.NewRouter(logging.Nop())
 	client := &inlineTaskClient{}
 	r.SetTasks(client)
 

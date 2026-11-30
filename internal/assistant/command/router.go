@@ -12,9 +12,9 @@ import (
 	"github.com/inipew/goultroid/internal/assistant/interaction"
 	"github.com/inipew/goultroid/internal/core"
 	"github.com/inipew/goultroid/internal/execution"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/services/savedresponse"
 	"github.com/inipew/goultroid/internal/tasks"
-	"go.uber.org/zap"
 )
 
 const (
@@ -92,14 +92,14 @@ type Router struct {
 	metrics              core.MetricsCollector
 	savedBindings        *savedresponse.BindingService
 	savedDelivery        *savedresponse.ResponseDelivery
-	logger               *zap.Logger
+	logger               logging.Logger
 	taskSeq              atomic.Uint64
 }
 
 // NewRouter creates an initialized command Router.
-func NewRouter(logger *zap.Logger) *Router {
+func NewRouter(logger logging.Logger) *Router {
 	if logger == nil {
-		logger = zap.NewNop()
+		logger = logging.Nop()
 	}
 	return &Router{
 		presentationHandlers: make(map[string]Handler),
@@ -313,6 +313,10 @@ func (r *Router) executeCanonicalTask(ctx context.Context, senderID int64, cmd c
 	sequence := r.taskSeq.Add(1)
 	taskID := tasks.TaskID(fmt.Sprintf("assistant:%d:%d", senderID, sequence))
 	correlationID := coreCtx.CorrelationID
+	if correlationID == "" {
+		correlationID = logging.NewCorrelationID()
+	}
+	taskCtx := logging.WithCorrelationID(ctx, correlationID)
 	orderingKey := correlationID
 	quotaOwner := tasks.OwnerID(fmt.Sprintf("assistant:user:%d", senderID))
 	var queueDeadline time.Time
@@ -330,7 +334,7 @@ func (r *Router) executeCanonicalTask(ctx context.Context, senderID int64, cmd c
 		freshAuthorizationError = make(chan error, 1)
 	}
 
-	ticket, err := r.tasks.Submit(ctx, tasks.WorkSpec{
+	ticket, err := r.tasks.Submit(taskCtx, tasks.WorkSpec{
 		ID:               taskID,
 		Scope:            cmd.Scope,
 		QuotaOwner:       quotaOwner,
@@ -347,7 +351,8 @@ func (r *Router) executeCanonicalTask(ctx context.Context, senderID int64, cmd c
 			defer stopWatching()
 
 			execCtx := *coreCtx
-			execCtx.Ctx = runCtx
+			execCtx.Ctx = logging.WithCorrelationID(runCtx, correlationID)
+			execCtx.CorrelationID = correlationID
 			admitGroupMutationExecution(&execCtx)
 			if requiresGroupAuthorization {
 				start := time.Now()
@@ -436,7 +441,11 @@ func (r *Router) executeSavedResponseBinding(
 
 	sequence := r.taskSeq.Add(1)
 	taskID := tasks.TaskID(fmt.Sprintf("assistant:savedresponse:%d:%d", senderID, sequence))
-	ticket, err := r.tasks.Submit(ctx, tasks.WorkSpec{
+	taskCtx := ctx
+	if logging.CorrelationID(taskCtx) == "" {
+		taskCtx = logging.WithCorrelationID(taskCtx, logging.NewCorrelationID())
+	}
+	ticket, err := r.tasks.Submit(taskCtx, tasks.WorkSpec{
 		ID:               taskID,
 		Scope:            prepared.Scope(),
 		QuotaOwner:       quotaOwner,
@@ -579,8 +588,11 @@ func (r *Router) dispatch(
 			return fmt.Errorf("%w: %s", ErrUnknownCommand, cmdRaw)
 		}
 		r.logger.Debug("assistant: executing canonical presentation override",
-			zap.String("command", cmdRaw),
-			zap.Int64("sender_id", senderID),
+			logging.Component("assistant"),
+			logging.Operation("command"),
+			logging.Event("presentation_override"),
+			logging.String("command", cmdRaw),
+			logging.Int64("sender_id", senderID),
 		)
 		start := time.Now()
 		err := handler(cmdCtx)
@@ -628,9 +640,11 @@ func (r *Router) dispatch(
 			},
 		}
 
+		correlationID := logging.NewCorrelationID()
+		ctx = logging.WithCorrelationID(ctx, correlationID)
 		coreCtx := &core.Context{
 			Ctx:           ctx,
-			CorrelationID: fmt.Sprintf("asst-%d-%d", senderID, time.Now().UnixNano()),
+			CorrelationID: correlationID,
 			Source:        core.ExecutionAssistant,
 			Command:       cmdNameClean,
 			Args:          fields[1:],
@@ -665,9 +679,12 @@ func (r *Router) dispatch(
 			switch {
 			case errors.Is(admissionErr, core.ErrInvocationDenied):
 				r.logger.Debug("assistant: command invocation denied",
-					zap.String("command", cmdNameClean),
-					zap.Int64("sender_id", senderID),
-					zap.String("policy", cmd.EffectiveInvocation(core.ExecutionAssistant).String()),
+					logging.Component("assistant"),
+					logging.Operation("command"),
+					logging.Event("command_invocation_denied"),
+					logging.String("command", cmdNameClean),
+					logging.Int64("sender_id", senderID),
+					logging.String("policy", cmd.EffectiveInvocation(core.ExecutionAssistant).String()),
 				)
 				if inter != nil && peer != nil {
 					_, _ = inter.SendMessage(ctx, peer, "⛔ <i>This command cannot be invoked by this account.</i>", nil)
@@ -679,8 +696,11 @@ func (r *Router) dispatch(
 			case errors.Is(admissionErr, core.ErrPermissionDenied):
 				if (effectivePermission == core.PermissionOwner || effectivePermission == core.PermissionSudo) && r.ownerID == 0 {
 					r.logger.Warn("assistant: owner_id not configured, rejecting privileged command",
-						zap.String("command", cmdNameClean),
-						zap.Int64("sender_id", senderID),
+						logging.Component("assistant"),
+						logging.Operation("command"),
+						logging.Event("owner_not_configured"),
+						logging.String("command", cmdNameClean),
+						logging.Int64("sender_id", senderID),
 					)
 					if inter != nil && peer != nil {
 						_, _ = inter.SendMessage(ctx, peer, "⛔ <i>Privileged commands are disabled: bot owner is not configured.</i>", nil)
@@ -690,16 +710,22 @@ func (r *Router) dispatch(
 				switch effectivePermission {
 				case core.PermissionOwner:
 					r.logger.Warn("assistant: permission denied for command",
-						zap.String("command", cmdNameClean),
-						zap.Int64("sender_id", senderID),
+						logging.Component("assistant"),
+						logging.Operation("command"),
+						logging.Event("permission_denied"),
+						logging.String("command", cmdNameClean),
+						logging.Int64("sender_id", senderID),
 					)
 					if inter != nil && peer != nil {
 						_, _ = inter.SendMessage(ctx, peer, "⛔ <i>This command is restricted to the bot owner.</i>", nil)
 					}
 				case core.PermissionSudo:
 					r.logger.Warn("assistant: sudo permission required for command",
-						zap.String("command", cmdNameClean),
-						zap.Int64("sender_id", senderID),
+						logging.Component("assistant"),
+						logging.Operation("command"),
+						logging.Event("sudo_required"),
+						logging.String("command", cmdNameClean),
+						logging.Int64("sender_id", senderID),
 					)
 					if inter != nil && peer != nil {
 						_, _ = inter.SendMessage(ctx, peer, "⛔ <i>This command requires sudo privileges.</i>", nil)
@@ -717,10 +743,13 @@ func (r *Router) dispatch(
 			}
 			if authErr := authorizeContextualGroup(coreCtx, cmd.GroupAuthorization, false); authErr != nil {
 				r.logger.Debug("assistant: contextual group authorization preflight denied",
-					zap.String("command", cmdNameClean),
-					zap.Int64("sender_id", senderID),
-					zap.String("required_role", cmd.GroupAuthorization.Level.String()),
-					zap.Error(authErr),
+					logging.Component("assistant"),
+					logging.Operation("command"),
+					logging.Event("group_auth_denied"),
+					logging.String("command", cmdNameClean),
+					logging.Int64("sender_id", senderID),
+					logging.String("required_role", cmd.GroupAuthorization.Level.String()),
+					logging.Error(authErr),
 				)
 				sendContextualGroupFeedback(ctx, inter, peer, authErr)
 				return authErr
@@ -738,8 +767,11 @@ func (r *Router) dispatch(
 	// persistent dynamic aliases; this keeps shell entry points authoritative.
 	if handler, ok := r.presentationHandlers[cmdRaw]; ok {
 		r.logger.Debug("assistant: executing presentation command",
-			zap.String("command", cmdRaw),
-			zap.Int64("sender_id", senderID),
+			logging.Component("assistant"),
+			logging.Operation("command"),
+			logging.Event("presentation_command"),
+			logging.String("command", cmdRaw),
+			logging.Int64("sender_id", senderID),
 		)
 		start := time.Now()
 		err := handler(cmdCtx)

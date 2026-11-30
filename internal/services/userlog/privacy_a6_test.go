@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/inipew/goultroid/internal/logging/zaplog"
 	"github.com/inipew/goultroid/internal/services/userlog"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest/observer"
@@ -18,7 +19,7 @@ func TestA6UserLogDeliveryErrorsNeverLeakToHealthOrStructuredLogs(t *testing.T) 
 	repo := userlog.NewSQLiteRepository(db)
 	tg := &mockTelegram{sendErr: errors.New("telegram RPC: " + secret)}
 	core, observed := observer.New(zap.DebugLevel)
-	svc := userlog.NewService(repo, tg, zap.New(core))
+	svc := userlog.NewService(repo, tg, zaplog.Wrap(zap.New(core)))
 	ctx := context.Background()
 	if err := svc.SetLogChat(ctx, 777); err != nil {
 		t.Fatal(err)

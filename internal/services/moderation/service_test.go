@@ -10,7 +10,7 @@ import (
 
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/core"
-	"go.uber.org/zap"
+	"github.com/inipew/goultroid/internal/logging"
 )
 
 type recordingModService struct {
@@ -87,7 +87,7 @@ func (r *memoryWarningRepository) ResetWarnings(ctx context.Context, chatID, use
 
 func newTestService(t *testing.T, mockSvc core.TelegramServicer) *Service {
 	t.Helper()
-	return NewService(&memoryWarningRepository{}, mockSvc, zap.NewNop())
+	return NewService(&memoryWarningRepository{}, mockSvc, logging.Nop())
 }
 
 func TestModerationService_WarnWorkflow(t *testing.T) {
@@ -230,7 +230,7 @@ func TestP7IFailedThresholdRetryDoesNotGrowWarnings(t *testing.T) {
 
 func TestP7IWarningBoundsRejectBeforePersistence(t *testing.T) {
 	repo := &memoryWarningRepository{}
-	service := NewService(repo, &recordingModService{}, zap.NewNop())
+	service := NewService(repo, &recordingModService{}, logging.Nop())
 	peer := &tg.InputPeerChat{ChatID: 100}
 	user := &tg.InputPeerUser{UserID: 200}
 
@@ -274,7 +274,7 @@ func TestP7IWarningBoundsRejectBeforePersistence(t *testing.T) {
 func TestP7IConcurrentSameTargetWarnHasSingleThresholdEnforcement(t *testing.T) {
 	repo := &memoryWarningRepository{}
 	transport := &recordingModService{}
-	service := NewService(repo, transport, zap.NewNop())
+	service := NewService(repo, transport, logging.Nop())
 	peer := &tg.InputPeerChat{ChatID: 100}
 	user := &tg.InputPeerUser{UserID: 200}
 
@@ -351,7 +351,7 @@ func TestP7IResetWaitsForSameTargetWarningSequence(t *testing.T) {
 		entered: make(chan struct{}),
 		release: make(chan struct{}),
 	}
-	service := NewService(repo, transport, zap.NewNop())
+	service := NewService(repo, transport, logging.Nop())
 	peer := &tg.InputPeerChat{ChatID: 100}
 	user := &tg.InputPeerUser{UserID: 200}
 
@@ -406,7 +406,7 @@ func TestP7IResetWaitsForSameTargetWarningSequence(t *testing.T) {
 
 func TestP7IWarningCoordinatesRejectBeforePersistence(t *testing.T) {
 	repo := &memoryWarningRepository{}
-	service := NewService(repo, &recordingModService{}, zap.NewNop())
+	service := NewService(repo, &recordingModService{}, logging.Nop())
 	peer := &tg.InputPeerChat{ChatID: 100}
 	user := &tg.InputPeerUser{UserID: 200}
 
@@ -442,7 +442,7 @@ func TestP7IWarningCoordinatesRejectBeforePersistence(t *testing.T) {
 
 func TestP7IGuardedWarningRejectsBeforePersistence(t *testing.T) {
 	repo := &memoryWarningRepository{}
-	service := NewService(repo, &recordingModService{}, zap.NewNop())
+	service := NewService(repo, &recordingModService{}, logging.Nop())
 	guardCalls := 0
 
 	_, err := service.WarnWithServiceGuarded(

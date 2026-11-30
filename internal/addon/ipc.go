@@ -12,11 +12,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/platform/process"
-	"go.uber.org/zap"
 )
 
 const (
@@ -89,7 +90,7 @@ type ExternalRuntime struct {
 	cmd         *exec.Cmd
 	stdin       io.WriteCloser
 	stdout      *bufio.Reader
-	logger      *zap.Logger
+	logger      logging.Logger
 	mu          sync.Mutex
 	callMu      sync.Mutex
 	running     bool
@@ -104,7 +105,7 @@ func NewExternalRuntime(manifest Manifest, executable string, broker *Capability
 	return &ExternalRuntime{manifest: manifest, executable: executable, broker: broker}
 }
 
-func (r *ExternalRuntime) SetLogger(logger *zap.Logger) {
+func (r *ExternalRuntime) SetLogger(logger logging.Logger) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.logger = logger
@@ -199,7 +200,14 @@ func (r *ExternalRuntime) Start(ctx context.Context) error {
 			l := r.logger
 			r.mu.Unlock()
 			if l != nil {
-				l.Warn("addon stderr", zap.String("addon", r.manifest.Name), zap.String("line", line))
+				l.Warn("addon stderr",
+					logging.Component("addon"),
+					logging.Operation("ipc"),
+					logging.Event("addon_stderr"),
+					logging.String("addon", r.manifest.Name),
+					logging.Int("line_bytes", len(line)),
+					logging.String("severity_hint", classifyStderrHint(line)),
+				)
 			}
 		}
 		if err := scanner.Err(); err != nil {
@@ -207,7 +215,13 @@ func (r *ExternalRuntime) Start(ctx context.Context) error {
 			l := r.logger
 			r.mu.Unlock()
 			if l != nil {
-				l.Warn("addon stderr drain failed", zap.String("addon", r.manifest.Name), zap.Error(err))
+				l.Warn("addon stderr drain failed",
+					logging.Component("addon"),
+					logging.Operation("ipc"),
+					logging.Event("addon_stderr_drain_failed"),
+					logging.String("addon", r.manifest.Name),
+					logging.Error(err),
+				)
 			}
 		}
 	}()
@@ -261,7 +275,25 @@ func (r *ExternalRuntime) watchProcess(cmd *exec.Cmd) {
 		close(done)
 	}
 	if unexpected && logger != nil {
-		logger.Warn("addon process exited", zap.String("addon", r.manifest.Name), zap.Error(err))
+		logger.Warn("addon process exited",
+			logging.Component("addon"),
+			logging.Operation("ipc"),
+			logging.Event("addon_process_exited"),
+			logging.String("addon", r.manifest.Name),
+			logging.Error(err),
+		)
+	}
+}
+
+func classifyStderrHint(line string) string {
+	lower := strings.ToLower(line)
+	switch {
+	case strings.Contains(lower, "panic"), strings.Contains(lower, "fatal"), strings.Contains(lower, "error"):
+		return "error"
+	case strings.Contains(lower, "warn"):
+		return "warn"
+	default:
+		return "info"
 	}
 }
 

@@ -7,12 +7,12 @@ import (
 
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/core"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/tasks"
-	"go.uber.org/zap"
 )
 
 func TestDispatcher_StateGateSkipsDecisionBeforeTaskAdmission(t *testing.T) {
-	d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, zap.NewNop())
+	d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, logging.Nop())
 
 	var handlerCalls atomic.Int32
 	d.AddScopedMessageHandlerWithRoutingAndState(
@@ -57,7 +57,7 @@ func TestDispatcher_StateGateSkipsDecisionBeforeTaskAdmission(t *testing.T) {
 }
 
 func TestDispatcher_StateGatePanicFailsOpen(t *testing.T) {
-	d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, zap.NewNop())
+	d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, logging.Nop())
 	registered := prioritizedHandler{
 		id:        1,
 		stateGate: func(int64) bool { panic("broken snapshot") },

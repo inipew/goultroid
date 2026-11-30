@@ -10,9 +10,9 @@ import (
 	"github.com/inipew/goultroid/internal/assistant/command"
 	"github.com/inipew/goultroid/internal/core"
 	"github.com/inipew/goultroid/internal/execution"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/taskengine"
 	"github.com/inipew/goultroid/internal/tasks"
-	"go.uber.org/zap"
 )
 
 type assistantBehaviorTaskClient struct {
@@ -69,7 +69,7 @@ func TestAssistantCanonicalBehaviorMatrix(t *testing.T) {
 	defer func() { _ = engine.Stop(context.Background()) }()
 
 	client := &assistantBehaviorTaskClient{inner: engine}
-	router := command.NewRouter(zap.NewNop())
+	router := command.NewRouter(logging.Nop())
 	router.SetOwner(ownerID, nil)
 	router.SetTasks(client)
 

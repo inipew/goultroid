@@ -9,8 +9,8 @@ import (
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/assistant/command"
 	"github.com/inipew/goultroid/internal/core"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/plugins/info"
-	"go.uber.org/zap"
 )
 
 type managerReadQueryStub struct {
@@ -47,7 +47,7 @@ func TestP7DGroupInfoCanaryUsesContextualAuthTaskEngineAndReadQuery(t *testing.T
 	}
 	query := &managerReadQueryStub{}
 
-	router := command.NewRouter(zap.NewNop())
+	router := command.NewRouter(logging.Nop())
 	router.SetTasks(client)
 	router.SetGroupRoleResolver(resolver)
 	router.SetGroupQueryReader(query)
@@ -124,7 +124,7 @@ func TestP7DGroupInfoMemberIsDeniedBeforeTaskAndQuery(t *testing.T) {
 	}
 	query := &managerReadQueryStub{}
 
-	router := command.NewRouter(zap.NewNop())
+	router := command.NewRouter(logging.Nop())
 	router.SetTasks(client)
 	router.SetGroupRoleResolver(resolver)
 	router.SetGroupQueryReader(query)
@@ -172,7 +172,7 @@ func TestP7DGroupInfoCreatorIsAccepted(t *testing.T) {
 	}
 	query := &managerReadQueryStub{}
 
-	router := command.NewRouter(zap.NewNop())
+	router := command.NewRouter(logging.Nop())
 	router.SetTasks(client)
 	router.SetGroupRoleResolver(resolver)
 	router.SetGroupQueryReader(query)
@@ -220,7 +220,7 @@ func TestP7DGroupInfoWrongBotTargetIsIgnoredBeforeAuthorization(t *testing.T) {
 	}
 	query := &managerReadQueryStub{}
 
-	router := command.NewRouter(zap.NewNop())
+	router := command.NewRouter(logging.Nop())
 	router.SetBotUsername("Assistant")
 	router.SetTasks(client)
 	router.SetGroupRoleResolver(resolver)
@@ -269,7 +269,7 @@ func TestP7DGroupInfoBroadcastChannelFailsClosedBeforeRoleRPC(t *testing.T) {
 	}
 	query := &managerReadQueryStub{}
 
-	router := command.NewRouter(zap.NewNop())
+	router := command.NewRouter(logging.Nop())
 	router.SetTasks(client)
 	router.SetGroupRoleResolver(resolver)
 	router.SetGroupQueryReader(query)
@@ -315,7 +315,7 @@ func TestP7DGroupInfoReadQueryFailureIsUserSafe(t *testing.T) {
 		err: fmt.Errorf("%w: CHAT_ADMIN_REQUIRED access_hash=secret", core.ErrUnavailable),
 	}
 
-	router := command.NewRouter(zap.NewNop())
+	router := command.NewRouter(logging.Nop())
 	router.SetTasks(client)
 	router.SetGroupRoleResolver(resolver)
 	router.SetGroupQueryReader(query)

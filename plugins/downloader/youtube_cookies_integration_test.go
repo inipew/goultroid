@@ -18,6 +18,7 @@ import (
 	"github.com/inipew/goultroid/internal/feature"
 	rootinteraction "github.com/inipew/goultroid/internal/interaction"
 	"github.com/inipew/goultroid/internal/interaction/orchestration"
+	"github.com/inipew/goultroid/internal/logging/zaplog"
 	"github.com/inipew/goultroid/internal/presentation"
 	presentationtelegram "github.com/inipew/goultroid/internal/presentation/telegram"
 	"github.com/inipew/goultroid/internal/services/download"
@@ -662,7 +663,7 @@ func TestYouTubeCookieSnapshotLogsDoNotLeakPaths(t *testing.T) {
 
 	coreObs, logs := observer.New(zap.WarnLevel)
 	p := New()
-	p.SetLogger(zap.New(coreObs))
+	p.SetLogger(zaplog.Wrap(zap.New(coreObs)))
 	p.files = scope
 	p.cookieStore = store
 
@@ -736,7 +737,7 @@ func TestYouTubeCookieProbeFailureLogsDoNotLeakSnapshotPath(t *testing.T) {
 		},
 	}
 	p := New(download.NewRegistry(prov))
-	p.SetLogger(zap.New(coreObs))
+	p.SetLogger(zaplog.Wrap(zap.New(coreObs)))
 	p.files = scope
 	p.cookieStore = store
 

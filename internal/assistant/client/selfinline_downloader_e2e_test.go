@@ -14,6 +14,7 @@ import (
 	"github.com/inipew/goultroid/internal/feature"
 	rootinteraction "github.com/inipew/goultroid/internal/interaction"
 	"github.com/inipew/goultroid/internal/interaction/orchestration"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/presentation/selfinline"
 	presentationtelegram "github.com/inipew/goultroid/internal/presentation/telegram"
 	"github.com/inipew/goultroid/internal/services/download"
@@ -21,7 +22,6 @@ import (
 	"github.com/inipew/goultroid/internal/tasks"
 	telegramservice "github.com/inipew/goultroid/internal/telegram"
 	"github.com/inipew/goultroid/plugins/downloader"
-	"go.uber.org/zap"
 )
 
 type downloaderContinuationTasks struct {
@@ -119,7 +119,7 @@ func TestSelfInlineDownloaderTrueEndToEndQueuesBoundedExtractorContinuation(t *t
 	defer runtime.Close()
 	dispatcher := rootinteraction.NewDispatcher(runtime)
 
-	engine := inlineservice.NewEngine(inlineRegistry, zap.NewNop())
+	engine := inlineservice.NewEngine(inlineRegistry, logging.Nop())
 	engine.SetPermissions(core.NewPermissions(p1E2EOwnerID, nil))
 	engine.SetFeatureCatalog(catalog)
 	engine.SetInteractionRuntime(runtime)
@@ -169,13 +169,13 @@ func TestSelfInlineDownloaderTrueEndToEndQueuesBoundedExtractorContinuation(t *t
 	}
 	firstCallback := p1CallbackDataFromAssistantAnswer(t, broker.setReq)
 
-	assistantInteraction := assistantinteraction.NewClientInteraction(assistantAPI, zap.NewNop())
+	assistantInteraction := assistantinteraction.NewClientInteraction(assistantAPI, logging.Nop())
 	presentationService := newInteractionPresentationServicer(assistantInteraction)
 	interactionEngine, err := orchestration.New(runtime, dispatcher, presentationtelegram.NewBridge(presentationService))
 	if err != nil {
 		t.Fatalf("orchestration.New() error=%v", err)
 	}
-	actionClient := NewAssistantClient(1, "hash", "token", zap.NewNop())
+	actionClient := NewAssistantClient(1, "hash", "token", logging.Nop())
 	actionClient.SetOwner(p1E2EOwnerID, nil)
 	actionClient.SetInteractionDrivers([]assistantinteraction.FeatureDriver{plugin})
 	actionClient.SetInteractionFoundation(catalog, runtime, dispatcher)

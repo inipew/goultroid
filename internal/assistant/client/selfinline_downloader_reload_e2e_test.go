@@ -10,13 +10,13 @@ import (
 	assistantinteraction "github.com/inipew/goultroid/internal/assistant/interaction"
 	"github.com/inipew/goultroid/internal/core"
 	"github.com/inipew/goultroid/internal/interaction/orchestration"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/platform/filesystem"
 	"github.com/inipew/goultroid/internal/plugin"
 	presentationtelegram "github.com/inipew/goultroid/internal/presentation/telegram"
 	"github.com/inipew/goultroid/internal/services/download"
 	inlineservice "github.com/inipew/goultroid/internal/services/inline"
 	"github.com/inipew/goultroid/plugins/downloader"
-	"go.uber.org/zap"
 )
 
 func TestSelfInlineDownloaderDisableEnableRejectsOldGenerationAndRebindsNew(t *testing.T) {
@@ -55,7 +55,7 @@ func TestSelfInlineDownloaderDisableEnableRejectsOldGenerationAndRebindsNew(t *t
 	}
 	t.Cleanup(func() { _ = manager.ShutdownWithContext(context.Background()) })
 
-	inlineEngine := inlineservice.NewEngine(inlineRegistry, zap.NewNop())
+	inlineEngine := inlineservice.NewEngine(inlineRegistry, logging.Nop())
 	inlineEngine.SetPermissions(core.NewPermissions(p1E2EOwnerID, nil))
 	inlineEngine.SetFeatureCatalog(manager.FeatureCatalog())
 	inlineEngine.SetInteractionRuntime(manager.InteractionRuntime())
@@ -70,7 +70,7 @@ func TestSelfInlineDownloaderDisableEnableRejectsOldGenerationAndRebindsNew(t *t
 	broker.assistant = assistantService
 
 	presentationService := newInteractionPresentationServicer(
-		assistantinteraction.NewClientInteraction(assistantAPI, zap.NewNop()),
+		assistantinteraction.NewClientInteraction(assistantAPI, logging.Nop()),
 	)
 	interactionEngine, err := orchestration.New(
 		manager.InteractionRuntime(),
@@ -81,7 +81,7 @@ func TestSelfInlineDownloaderDisableEnableRejectsOldGenerationAndRebindsNew(t *t
 		t.Fatalf("orchestration.New() error=%v", err)
 	}
 
-	actionClient := NewAssistantClient(1, "hash", "token", zap.NewNop())
+	actionClient := NewAssistantClient(1, "hash", "token", logging.Nop())
 	actionClient.SetOwner(p1E2EOwnerID, nil)
 	actionClient.SetInteractionDrivers([]assistantinteraction.FeatureDriver{downloadPlugin})
 	actionClient.SetInteractionFoundation(manager.FeatureCatalog(), manager.InteractionRuntime(), manager.ActionDispatcher())

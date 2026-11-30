@@ -12,8 +12,8 @@ import (
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/core"
 	"github.com/inipew/goultroid/internal/execution"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/tasks"
-	"go.uber.org/zap"
 )
 
 type addonInlineTicket struct {
@@ -158,7 +158,7 @@ func TestCanonicalizeCallbackDropsRawTarget(t *testing.T) {
 func TestRuntimeEventBindingUsesScopedTaskAndClosesCleanly(t *testing.T) {
 	gate := NewCapabilityGate()
 	gate.Register("sample", []Capability{CapTelegramRead})
-	manager := NewManager(nil, gate, "1.0.0", zap.NewNop())
+	manager := NewManager(nil, gate, "1.0.0", logging.Nop())
 
 	client := &addonBoundaryTaskClient{}
 	bus := core.NewEventBus()
@@ -217,7 +217,7 @@ func TestRuntimeEventBindingUsesScopedTaskAndClosesCleanly(t *testing.T) {
 func TestRuntimeEventBindingFailsClosedWithoutBoundary(t *testing.T) {
 	gate := NewCapabilityGate()
 	gate.Register("sample", []Capability{CapTelegramRead})
-	manager := NewManager(nil, gate, "1.0.0", zap.NewNop())
+	manager := NewManager(nil, gate, "1.0.0", logging.Nop())
 	_, err := manager.bindRuntimeContract("sample", Manifest{
 		Name: "sample", Version: "1.0.0",
 		Events:       []EventType{EventMessageCreated},
@@ -258,7 +258,7 @@ func (f *addonCommandInvoker) Call(_ context.Context, method string, params any)
 func TestRuntimeCommandBindingRegistersScopedOwnerOnlyCommand(t *testing.T) {
 	gate := NewCapabilityGate()
 	gate.Register("sample", nil)
-	manager := NewManager(nil, gate, "1.0.0", zap.NewNop())
+	manager := NewManager(nil, gate, "1.0.0", logging.Nop())
 	client := &addonBoundaryTaskClient{}
 	router := core.NewRouter(".")
 	manager.SetRuntimeBoundary(nil, client)
@@ -333,7 +333,7 @@ func TestRuntimeCommandBindingRegistersScopedOwnerOnlyCommand(t *testing.T) {
 func TestRuntimeCommandResultPreservesTypedSemantics(t *testing.T) {
 	gate := NewCapabilityGate()
 	gate.Register("sample", nil)
-	manager := NewManager(nil, gate, "1.0.0", zap.NewNop())
+	manager := NewManager(nil, gate, "1.0.0", logging.Nop())
 	client := &addonBoundaryTaskClient{}
 	router := core.NewRouter(".")
 	manager.SetRuntimeBoundary(nil, client)
@@ -370,7 +370,7 @@ func TestRuntimeCommandResultPreservesTypedSemantics(t *testing.T) {
 func TestRuntimeCommandReplyRequiresTelegramSend(t *testing.T) {
 	gate := NewCapabilityGate()
 	gate.Register("sample", nil)
-	manager := NewManager(nil, gate, "1.0.0", zap.NewNop())
+	manager := NewManager(nil, gate, "1.0.0", logging.Nop())
 	client := &addonBoundaryTaskClient{}
 	router := core.NewRouter(".")
 	manager.SetRuntimeBoundary(nil, client)
@@ -402,7 +402,7 @@ func TestRuntimeCommandReplyRequiresTelegramSend(t *testing.T) {
 func TestCommandHandleCannotUseGenericRuntimeCall(t *testing.T) {
 	gate := NewCapabilityGate()
 	gate.Register("sample", []Capability{CapTelegramRead})
-	manager := NewManager(nil, gate, "1.0.0", zap.NewNop())
+	manager := NewManager(nil, gate, "1.0.0", logging.Nop())
 
 	required, ok := RequiredCapability(OperationCommandHandle)
 	if !ok || required != "" {
@@ -419,7 +419,7 @@ func TestCommandHandleCannotUseGenericRuntimeCall(t *testing.T) {
 }
 
 func TestStartRuntimeRejectsExistingOrConcurrentGeneration(t *testing.T) {
-	manager := NewManager(nil, NewCapabilityGate(), "1.0.0", zap.NewNop())
+	manager := NewManager(nil, NewCapabilityGate(), "1.0.0", logging.Nop())
 
 	manager.runtimeMu.Lock()
 	manager.runtimes["sample"] = &ExternalRuntime{}
@@ -438,7 +438,7 @@ func TestStartRuntimeRejectsExistingOrConcurrentGeneration(t *testing.T) {
 }
 
 func TestStopRuntimeCancelsAndWaitsForStartup(t *testing.T) {
-	manager := NewManager(nil, NewCapabilityGate(), "1.0.0", zap.NewNop())
+	manager := NewManager(nil, NewCapabilityGate(), "1.0.0", logging.Nop())
 	cancelled := make(chan struct{})
 	startup := &runtimeStartup{
 		cancel: func() { close(cancelled) },
@@ -466,7 +466,7 @@ func TestStopRuntimeCancelsAndWaitsForStartup(t *testing.T) {
 func TestRuntimeBindingRollsBackCommandsWhenEventBindingFails(t *testing.T) {
 	gate := NewCapabilityGate()
 	gate.Register("sample", nil)
-	manager := NewManager(nil, gate, "1.0.0", zap.NewNop())
+	manager := NewManager(nil, gate, "1.0.0", logging.Nop())
 	client := &addonBoundaryTaskClient{}
 	router := core.NewRouter(".")
 	bus := core.NewEventBus()

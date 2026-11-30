@@ -25,9 +25,7 @@ func (m ModuleType) Register(ctx context.Context, rt *module.Runtime) error {
 		return module.ErrNilRuntime
 	}
 	p := New(rt.SettingsService)
-	if rt.Logger != nil {
-		p.SetLogger(rt.Logger)
-	}
+	p.SetLogger(rt.LoggerOrNop())
 	return rt.RegisterPlugin(ctx, m.Manifest(), p)
 }
 

@@ -6,8 +6,8 @@ import (
 
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/core"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/telegram"
-	"go.uber.org/zap"
 )
 
 type moduleTelegramRecorder struct {
@@ -120,7 +120,7 @@ func TestM2ModuleTelegramRuntimeBindsConcreteDispatcherCapabilities(t *testing.T
 		core.NewRouter("."),
 		core.NewPermissions(1, nil),
 		service,
-		zap.NewNop(),
+		logging.Nop(),
 	)
 	runtime := newModuleTelegramRuntime(dispatcher)
 

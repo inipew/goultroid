@@ -9,8 +9,8 @@ import (
 	"github.com/inipew/goultroid/internal/assistant/command"
 	"github.com/inipew/goultroid/internal/core"
 	"github.com/inipew/goultroid/internal/execution"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/plugins/admin"
-	"go.uber.org/zap"
 )
 
 type p7gMutationExecutorStub struct {
@@ -58,7 +58,7 @@ func TestP7GRealBanCommandUsesContextualAdminAndSharedTaskEngine(t *testing.T) {
 	}
 	mutation := &p7gMutationExecutorStub{tasks: client}
 
-	router := command.NewRouter(zap.NewNop())
+	router := command.NewRouter(logging.Nop())
 	router.SetTasks(client)
 	router.SetGroupRoleResolver(resolver)
 	router.SetGroupMutationExecutor(mutation)
@@ -134,7 +134,7 @@ func TestP7GRealBanCommandStillFailsPreflightWithoutTelegramRight(t *testing.T) 
 	}
 	mutation := &p7gMutationExecutorStub{tasks: client}
 
-	router := command.NewRouter(zap.NewNop())
+	router := command.NewRouter(logging.Nop())
 	router.SetTasks(client)
 	router.SetGroupRoleResolver(resolver)
 	router.SetGroupMutationExecutor(mutation)
@@ -167,7 +167,7 @@ func TestP7GRealBanCommandStillFailsPreflightWithoutTelegramRight(t *testing.T) 
 
 func TestP7GMutationPortRejectsDirectExecutionWithoutTaskAdmission(t *testing.T) {
 	mutation := &p7gMutationExecutorStub{}
-	router := command.NewRouter(zap.NewNop())
+	router := command.NewRouter(logging.Nop())
 	router.SetGroupMutationExecutor(mutation)
 
 	coreRouter := core.NewRouter(".")
@@ -203,7 +203,7 @@ func TestP7GMutationPortRejectsDirectExecutionWithoutTaskAdmission(t *testing.T)
 func TestP7GMutationPortActivatesInsideSharedTaskEngine(t *testing.T) {
 	client := &p7cTaskClient{}
 	mutation := &p7gMutationExecutorStub{tasks: client}
-	router := command.NewRouter(zap.NewNop())
+	router := command.NewRouter(logging.Nop())
 	router.SetTasks(client)
 	router.SetGroupMutationExecutor(mutation)
 

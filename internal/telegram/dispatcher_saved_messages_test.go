@@ -10,7 +10,7 @@ import (
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/core"
 	"github.com/inipew/goultroid/internal/execution"
-	"go.uber.org/zap"
+	"github.com/inipew/goultroid/internal/logging"
 )
 
 func TestDispatcher_SavedMessagesOutgoingCommandDispatch(t *testing.T) {
@@ -48,7 +48,7 @@ func TestDispatcher_SavedMessagesOutgoingCommandDispatch(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	d := NewDispatcher(router, perms, nil, zap.NewNop())
+	d := NewDispatcher(router, perms, nil, logging.Nop())
 	configureDispatcherTasks(t, d)
 	d.SetSelfID(selfID)
 
@@ -154,7 +154,7 @@ func TestDispatcher_SavedMessagesRuntimeOutFalseFromIDNil(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	d := NewDispatcher(router, perms, nil, zap.NewNop())
+	d := NewDispatcher(router, perms, nil, logging.Nop())
 	configureDispatcherTasks(t, d)
 	d.SetSelfID(selfID)
 

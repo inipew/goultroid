@@ -10,8 +10,8 @@ import (
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/core"
 	"github.com/inipew/goultroid/internal/database"
+	"github.com/inipew/goultroid/internal/logging"
 	pmservice "github.com/inipew/goultroid/internal/services/pmpermit"
-	"go.uber.org/zap"
 )
 
 // A7 keeps resource measurements diagnostic: absolute RSS and goroutine counts
@@ -25,7 +25,7 @@ func TestA7PMPermitSQLiteHighCardinalitySaturationAndRestart(t *testing.T) {
 	defer db.Close()
 
 	repo := NewSQLiteRepository(db)
-	svc := pmservice.NewService(repo, nil, 1, nil, zap.NewNop())
+	svc := pmservice.NewService(repo, nil, 1, nil, logging.Nop())
 	svc.SetWarnCooldown(time.Hour)
 	svc.SetMaxWarns(100)
 	ctx := context.Background()
@@ -63,7 +63,7 @@ func TestA7PMPermitSQLiteHighCardinalitySaturationAndRestart(t *testing.T) {
 
 	// Simulated service restart retains SQLite warnings but does not turn
 	// capacity saturation into permanent rejection of existing senders.
-	restarted := pmservice.NewService(repo, nil, 1, nil, zap.NewNop())
+	restarted := pmservice.NewService(repo, nil, 1, nil, logging.Nop())
 	restarted.SetWarnCooldown(time.Hour)
 	restarted.SetMaxWarns(100)
 	handled, err := restarted.HandleIncomingPM(ctx, &tg.InputPeerUser{UserID: 10000, AccessHash: 1}, 10000)
@@ -118,7 +118,7 @@ func TestA7PMPermitSQLiteFloodWaitCancellationDoesNotSerializeUnrelatedPM(t *tes
 		release:     make(chan struct{}),
 	}
 	defer close(svcTG.release)
-	svc := pmservice.NewService(repo, svcTG, 1, nil, zap.NewNop())
+	svc := pmservice.NewService(repo, svcTG, 1, nil, logging.Nop())
 	svc.SetWarnCooldown(0)
 	svc.SetMaxWarns(100)
 

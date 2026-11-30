@@ -8,9 +8,9 @@ import (
 
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/core"
+	"github.com/inipew/goultroid/internal/logging"
 	voiceSvc "github.com/inipew/goultroid/internal/voice"
 	"github.com/inipew/goultroid/plugins/voice"
-	"go.uber.org/zap"
 )
 
 type mockTelegram struct {
@@ -33,7 +33,7 @@ func TestVoicePlugin(t *testing.T) {
 	db := setupTestDB(t)
 	mockBackend := voiceSvc.NewMockBackend()
 	resolver := voiceSvc.NewResolver(nil, nil)
-	svc := voiceSvc.NewService(mockBackend, voice.NewSQLiteRepository(db), resolver, zap.NewNop())
+	svc := voiceSvc.NewService(mockBackend, voice.NewSQLiteRepository(db), resolver, logging.Nop())
 
 	p := voice.New(svc)
 	if p.Name() != "voice" {

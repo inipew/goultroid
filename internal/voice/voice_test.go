@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/voice"
-	"go.uber.org/zap"
 )
 
 func TestSession_StateTransitions(t *testing.T) {
@@ -231,7 +231,7 @@ func TestQueue_PersistenceErrorMaintainsInMemoryConsistency(t *testing.T) {
 func TestPlayerService_PlayAndQueue(t *testing.T) {
 	mockBackend := voice.NewMockBackend()
 	resolver := voice.NewResolver(nil, nil)
-	svc := voice.NewService(mockBackend, nil, resolver, zap.NewNop())
+	svc := voice.NewService(mockBackend, nil, resolver, logging.Nop())
 	ctx := context.Background()
 	chatID := int64(-1003)
 
@@ -364,7 +364,7 @@ func TestResolver_URLAndQuery(t *testing.T) {
 
 func TestPlayerService_Shutdown(t *testing.T) {
 	mockBackend := voice.NewMockBackend()
-	svc := voice.NewService(mockBackend, nil, nil, zap.NewNop())
+	svc := voice.NewService(mockBackend, nil, nil, logging.Nop())
 	ctx := context.Background()
 
 	_, _, err := svc.Play(ctx, -1001, voice.Source{Title: "Track 1", ChatID: -1001})
@@ -434,7 +434,7 @@ func TestQueue_ContextIntegrity(t *testing.T) {
 
 func TestPlayerService_ContextAndShutdownIntegrity(t *testing.T) {
 	mockBackend := voice.NewMockBackend()
-	svc := voice.NewService(mockBackend, nil, nil, zap.NewNop())
+	svc := voice.NewService(mockBackend, nil, nil, logging.Nop())
 	chatID := int64(-1005)
 	track := voice.Source{Title: "Song", ChatID: chatID}
 
@@ -528,7 +528,7 @@ func TestPlayerService_ContextAndShutdownIntegrity(t *testing.T) {
 func TestPlayerService_PersistenceErrorHonestyAndStateConsistency(t *testing.T) {
 	mockBackend := voice.NewMockBackend()
 	repo := &mockFailingVoiceRepo{failUpsert: true}
-	svc := voice.NewService(mockBackend, repo, nil, zap.NewNop())
+	svc := voice.NewService(mockBackend, repo, nil, logging.Nop())
 	ctx := context.Background()
 	chatID := int64(-1006)
 	track := voice.Source{Title: "Song 1", ChatID: chatID}
@@ -622,7 +622,7 @@ func TestPlayerService_ShutdownWaitsForInFlightOperation(t *testing.T) {
 	}
 
 	repo := &mockFailingVoiceRepo{}
-	svc := voice.NewService(blockingBackend, repo, nil, zap.NewNop())
+	svc := voice.NewService(blockingBackend, repo, nil, logging.Nop())
 	ctx := context.Background()
 	chatID := int64(-1007)
 	track := voice.Source{Title: "In-flight Song", ChatID: chatID}
@@ -738,7 +738,7 @@ func TestPlayerService_ShutdownDeadlineExceededOnStuckOperation(t *testing.T) {
 	}
 
 	repo := &mockFailingVoiceRepo{}
-	svc := voice.NewService(blockingBackend, repo, nil, zap.NewNop())
+	svc := voice.NewService(blockingBackend, repo, nil, logging.Nop())
 	ctx := context.Background()
 	chatID := int64(-1008)
 	track := voice.Source{Title: "Stuck Song", ChatID: chatID}
@@ -858,7 +858,7 @@ func (c *configurableMockBackend) getLeaveCalls(chatID int64) int {
 func TestPlayerService_ShutdownTeardownRetryOnBackendStopFailure(t *testing.T) {
 	backend := newConfigurableMockBackend()
 	repo := &mockFailingVoiceRepo{}
-	svc := voice.NewService(backend, repo, nil, zap.NewNop())
+	svc := voice.NewService(backend, repo, nil, logging.Nop())
 	ctx := context.Background()
 	chatID := int64(-1010)
 	track := voice.Source{Title: "Stop Test", ChatID: chatID}
@@ -919,7 +919,7 @@ func TestPlayerService_ShutdownTeardownRetryOnBackendStopFailure(t *testing.T) {
 func TestPlayerService_ShutdownTeardownRetryOnBackendLeaveFailure(t *testing.T) {
 	backend := newConfigurableMockBackend()
 	repo := &mockFailingVoiceRepo{}
-	svc := voice.NewService(backend, repo, nil, zap.NewNop())
+	svc := voice.NewService(backend, repo, nil, logging.Nop())
 	ctx := context.Background()
 	chatID := int64(-1011)
 	track := voice.Source{Title: "Leave Test", ChatID: chatID}
@@ -974,7 +974,7 @@ func TestPlayerService_ShutdownTeardownRetryOnBackendLeaveFailure(t *testing.T) 
 func TestPlayerService_ShutdownTeardownRetryOnPersistenceFailure(t *testing.T) {
 	backend := newConfigurableMockBackend()
 	repo := &mockFailingVoiceRepo{}
-	svc := voice.NewService(backend, repo, nil, zap.NewNop())
+	svc := voice.NewService(backend, repo, nil, logging.Nop())
 	ctx := context.Background()
 	chatID := int64(-1012)
 	track := voice.Source{Title: "Persist Test", ChatID: chatID}
@@ -1029,7 +1029,7 @@ func TestPlayerService_ShutdownTeardownRetryOnPersistenceFailure(t *testing.T) {
 func TestPlayerService_ShutdownTeardownRetryMultipleSessionsPartialFailure(t *testing.T) {
 	backend := newConfigurableMockBackend()
 	repo := &mockFailingVoiceRepo{}
-	svc := voice.NewService(backend, repo, nil, zap.NewNop())
+	svc := voice.NewService(backend, repo, nil, logging.Nop())
 	ctx := context.Background()
 	chat1 := int64(-1013)
 	chat2 := int64(-1014)

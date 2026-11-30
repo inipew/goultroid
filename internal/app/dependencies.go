@@ -10,6 +10,8 @@ import (
 	"github.com/inipew/goultroid/internal/database"
 	"github.com/inipew/goultroid/internal/idempotency"
 	"github.com/inipew/goultroid/internal/jobs"
+	"github.com/inipew/goultroid/internal/logging"
+	"github.com/inipew/goultroid/internal/logging/zaplog"
 	"github.com/inipew/goultroid/internal/platform/audit"
 	"github.com/inipew/goultroid/internal/platform/filesystem"
 	"github.com/inipew/goultroid/internal/platform/network"
@@ -111,27 +113,31 @@ func cleanupCore(core *coreDependencies, logger *zap.Logger) {
 	if core == nil {
 		return
 	}
+	var opLogger logging.Logger
+	if logger != nil {
+		opLogger = zaplog.Wrap(logger)
+	}
 	if core.idempManager != nil {
 		core.idempManager.Close()
 	}
 	if core.cmdLimiter != nil {
-		if err := core.cmdLimiter.Close(); err != nil && logger != nil {
-			logger.Warn("cleanup: failed to close command rate limiter", zap.Error(err))
+		if err := core.cmdLimiter.Close(); err != nil && opLogger != nil {
+			opLogger.Warn("cleanup: failed to close command rate limiter", logging.Error(err))
 		}
 	}
 	if core.interLimiter != nil {
-		if err := core.interLimiter.Close(); err != nil && logger != nil {
-			logger.Warn("cleanup: failed to close interaction rate limiter", zap.Error(err))
+		if err := core.interLimiter.Close(); err != nil && opLogger != nil {
+			opLogger.Warn("cleanup: failed to close interaction rate limiter", logging.Error(err))
 		}
 	}
 	if core.eventBus != nil {
-		if err := core.eventBus.Close(); err != nil && logger != nil {
-			logger.Warn("cleanup: failed to close event bus", zap.Error(err))
+		if err := core.eventBus.Close(); err != nil && opLogger != nil {
+			opLogger.Warn("cleanup: failed to close event bus", logging.Error(err))
 		}
 	}
 	if core.db != nil {
-		if err := core.db.Close(); err != nil && logger != nil {
-			logger.Warn("cleanup: failed to close db", zap.Error(err))
+		if err := core.db.Close(); err != nil && opLogger != nil {
+			opLogger.Warn("cleanup: failed to close db", logging.Error(err))
 		}
 	}
 }

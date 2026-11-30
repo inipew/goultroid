@@ -10,11 +10,11 @@ import (
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/core"
 	"github.com/inipew/goultroid/internal/database"
+	"github.com/inipew/goultroid/internal/logging"
 	pmpermitSvc "github.com/inipew/goultroid/internal/services/pmpermit"
 	"github.com/inipew/goultroid/internal/settings"
 	"github.com/inipew/goultroid/internal/telegram"
 	"github.com/inipew/goultroid/plugins/pmpermit"
-	"go.uber.org/zap"
 )
 
 func handleMessageEvent(p *pmpermit.Plugin, ctx context.Context, e tg.Entities, msg *tg.Message, isCmd bool, cmdName string) error {
@@ -73,7 +73,7 @@ func TestPMPermitPlugin(t *testing.T) {
 	db := setupTestDB(t)
 	mockTG := &mockTelegram{}
 	perms := core.NewPermissions(12345, nil)
-	svc := pmpermitSvc.NewService(pmpermit.NewSQLiteRepository(db), mockTG, 12345, perms, zap.NewNop())
+	svc := pmpermitSvc.NewService(pmpermit.NewSQLiteRepository(db), mockTG, 12345, perms, logging.Nop())
 
 	p := pmpermit.New(svc)
 	if p.Name() != "pmpermit" {
@@ -201,7 +201,7 @@ func TestPMPermitPlugin_HandleIncomingMessage(t *testing.T) {
 	db := setupTestDB(t)
 	mockTG := &mockTelegram{}
 	perms := core.NewPermissions(12345, nil)
-	svc := pmpermitSvc.NewService(pmpermit.NewSQLiteRepository(db), mockTG, 12345, perms, zap.NewNop())
+	svc := pmpermitSvc.NewService(pmpermit.NewSQLiteRepository(db), mockTG, 12345, perms, logging.Nop())
 	p := pmpermit.New(svc)
 
 	ctx := context.Background()
@@ -254,7 +254,7 @@ func TestPMPermitPlugin_HandleIncomingMessage_ResolvesMissingAccessHash(t *testi
 	db := setupTestDB(t)
 	mockTG := &mockTelegram{}
 	perms := core.NewPermissions(12345, nil)
-	svc := pmpermitSvc.NewService(pmpermit.NewSQLiteRepository(db), mockTG, 12345, perms, zap.NewNop())
+	svc := pmpermitSvc.NewService(pmpermit.NewSQLiteRepository(db), mockTG, 12345, perms, logging.Nop())
 	p := pmpermit.New(svc)
 	p.SetResolver(&core.MockPeerResolver{
 		UserID:   9999,
@@ -282,7 +282,7 @@ func TestPMPermitPlugin_HandleIncomingMessage_ResolvesMissingAccessHash(t *testi
 func TestPMPermitPlugin_HandleIncomingMessage_UnresolvedSenderIsSafelyIntercepted(t *testing.T) {
 	db := setupTestDB(t)
 	perms := core.NewPermissions(12345, nil)
-	svc := pmpermitSvc.NewService(pmpermit.NewSQLiteRepository(db), &mockTelegram{}, 12345, perms, zap.NewNop())
+	svc := pmpermitSvc.NewService(pmpermit.NewSQLiteRepository(db), &mockTelegram{}, 12345, perms, logging.Nop())
 	p := pmpermit.New(svc)
 
 	msg := &tg.Message{
@@ -305,7 +305,7 @@ func TestPMPermitPlugin_DisapproveAndWarningDoNotAutoApprove(t *testing.T) {
 		},
 	}
 	perms := core.NewPermissions(12345, nil)
-	svc := pmpermitSvc.NewService(pmpermit.NewSQLiteRepository(db), mockTG, 12345, perms, zap.NewNop())
+	svc := pmpermitSvc.NewService(pmpermit.NewSQLiteRepository(db), mockTG, 12345, perms, logging.Nop())
 	p := pmpermit.New(svc)
 
 	ctx := context.Background()
@@ -394,7 +394,7 @@ func TestPMPermitPlugin_DisapproveAndWarningDoNotAutoApprove(t *testing.T) {
 }
 
 func TestPMPermitMessageHookStateTracksEnabled(t *testing.T) {
-	svc := pmpermitSvc.NewService(nil, nil, 1, core.NewPermissions(1, nil), zap.NewNop())
+	svc := pmpermitSvc.NewService(nil, nil, 1, core.NewPermissions(1, nil), logging.Nop())
 	p := pmpermit.New(svc)
 
 	if !p.MessageHookInterested(0) {
@@ -414,7 +414,7 @@ func TestPMPermitTogglePersistsAndAppliesLive(t *testing.T) {
 	db := setupTestDB(t)
 	mockTG := &mockTelegram{}
 	perms := core.NewPermissions(12345, nil)
-	svc := pmpermitSvc.NewService(pmpermit.NewSQLiteRepository(db), mockTG, 12345, perms, zap.NewNop())
+	svc := pmpermitSvc.NewService(pmpermit.NewSQLiteRepository(db), mockTG, 12345, perms, logging.Nop())
 
 	registry := settings.NewRegistry()
 	if err := settings.RegisterDefaultDefinitions(registry); err != nil {
@@ -485,7 +485,7 @@ func TestPMPermitTogglePersistsAndAppliesLive(t *testing.T) {
 func TestA3COutgoingUnknownWarningIDFailClosed(t *testing.T) {
 	db := setupTestDB(t)
 	ownerID := int64(1001)
-	svc := pmpermitSvc.NewService(pmpermit.NewSQLiteRepository(db), &mockTelegram{}, ownerID, core.NewPermissions(ownerID, nil), zap.NewNop())
+	svc := pmpermitSvc.NewService(pmpermit.NewSQLiteRepository(db), &mockTelegram{}, ownerID, core.NewPermissions(ownerID, nil), logging.Nop())
 	p := pmpermit.New(svc)
 
 	// Simulate a DB outage after normal plugin registration. The outbound

@@ -6,13 +6,13 @@ import (
 	"testing"
 	"time"
 
-	"go.uber.org/zap"
+	"github.com/inipew/goultroid/internal/logging"
 )
 
 func TestAssistantClientStopTimeoutCanBeRetried(t *testing.T) {
 	done := make(chan struct{})
 	c := &AssistantClient{
-		logger:    zap.NewNop(),
+		logger:    logging.Nop(),
 		lifecycle: NewLifecycle(),
 		runDone:   done,
 		cancel:    func() {},
@@ -45,7 +45,7 @@ func TestAssistantClientStopTimeoutCanBeRetried(t *testing.T) {
 
 func TestAssistantClientStartWaitsForFailedRunToExit(t *testing.T) {
 	previousDone := make(chan struct{})
-	c := NewAssistantClient(1234, "hash", "test-token", zap.NewNop())
+	c := NewAssistantClient(1234, "hash", "test-token", logging.Nop())
 	c.mu.Lock()
 	c.runDone = previousDone
 	c.mu.Unlock()
@@ -73,7 +73,7 @@ func TestAssistantClientStartWaitsForFailedRunToExit(t *testing.T) {
 }
 
 func TestAssistantClientStartRejectsStoppingState(t *testing.T) {
-	c := NewAssistantClient(1234, "hash", "test-token", zap.NewNop())
+	c := NewAssistantClient(1234, "hash", "test-token", logging.Nop())
 	c.lifecycle.SetState(StateStopping)
 	if err := c.Start(context.Background()); !errors.Is(err, ErrAlreadyRunning) {
 		t.Fatalf("Start error = %v, want ErrAlreadyRunning", err)
@@ -81,7 +81,7 @@ func TestAssistantClientStartRejectsStoppingState(t *testing.T) {
 }
 
 func TestAssistantClientStartDoesNotWaitForTelegramReadiness(t *testing.T) {
-	c := NewAssistantClient(1234, "hash", "test-token", zap.NewNop())
+	c := NewAssistantClient(1234, "hash", "test-token", logging.Nop())
 	ctx, cancel := context.WithCancel(context.Background())
 
 	startedAt := time.Now()
@@ -98,7 +98,7 @@ func TestAssistantClientStartDoesNotWaitForTelegramReadiness(t *testing.T) {
 }
 
 func TestAssistantClientStartRejectsCanceledContext(t *testing.T) {
-	c := NewAssistantClient(1234, "hash", "test-token", zap.NewNop())
+	c := NewAssistantClient(1234, "hash", "test-token", logging.Nop())
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
@@ -112,7 +112,7 @@ func TestAssistantClientStartRejectsCanceledContext(t *testing.T) {
 
 func TestAssistantClientQuiesceStopsAdmissionWithoutStoppingTransport(t *testing.T) {
 	c := &AssistantClient{
-		logger:    zap.NewNop(),
+		logger:    logging.Nop(),
 		lifecycle: NewLifecycle(),
 		runDone:   make(chan struct{}),
 		cancel:    func() { t.Fatal("Quiesce cancelled Assistant transport") },
@@ -131,7 +131,7 @@ func TestAssistantClientQuiesceStopsAdmissionWithoutStoppingTransport(t *testing
 }
 
 func TestAssistantClientQuiesceHonorsCanceledContext(t *testing.T) {
-	c := NewAssistantClient(1234, "hash", "test-token", zap.NewNop())
+	c := NewAssistantClient(1234, "hash", "test-token", logging.Nop())
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
@@ -144,7 +144,7 @@ func TestAssistantClientQuiesceHonorsCanceledContext(t *testing.T) {
 }
 
 func TestAssistantClientSetDC(t *testing.T) {
-	c := NewAssistantClient(1234, "hash", "test-token", zap.NewNop())
+	c := NewAssistantClient(1234, "hash", "test-token", logging.Nop())
 	if c.dc != 0 {
 		t.Fatalf("expected default dc 0, got %d", c.dc)
 	}

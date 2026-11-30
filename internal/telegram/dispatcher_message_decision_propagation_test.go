@@ -9,12 +9,12 @@ import (
 
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/core"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/tasks"
-	"go.uber.org/zap"
 )
 
 func TestMessageHookDecisionContextPropagatesAcrossTaskEngine(t *testing.T) {
-	d := NewDispatcher(core.NewRouter("."), nil, nil, zap.NewNop())
+	d := NewDispatcher(core.NewRouter("."), nil, nil, logging.Nop())
 	configureDispatcherTasks(t, d)
 	decision := core.NewMessageDecision(core.ExecutionAutomation)
 	ctx := core.WithMessageDecision(context.Background(), decision)
@@ -73,7 +73,7 @@ func TestMessageHookEventContextPropagatesAcrossTaskEngine(t *testing.T) {
 		{name: "automation", automation: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			d := NewDispatcher(core.NewRouter("."), nil, nil, zap.NewNop())
+			d := NewDispatcher(core.NewRouter("."), nil, nil, logging.Nop())
 			configureDispatcherTasks(t, d)
 			origin := core.ExecutionInteractive
 			if tc.automation {
@@ -112,7 +112,7 @@ func TestMessageHookEventContextPropagatesAcrossTaskEngine(t *testing.T) {
 }
 
 func TestMessageHookFilterSuppressionReachesAFKEventEndToEnd(t *testing.T) {
-	d := NewDispatcher(core.NewRouter("."), nil, nil, zap.NewNop())
+	d := NewDispatcher(core.NewRouter("."), nil, nil, logging.Nop())
 	configureDispatcherTasks(t, d)
 	var filterRan atomic.Bool
 	afkObserved := make(chan bool, 1)

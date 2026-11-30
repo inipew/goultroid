@@ -12,10 +12,10 @@ import (
 	"github.com/inipew/goultroid/internal/feature"
 	rootinteraction "github.com/inipew/goultroid/internal/interaction"
 	nativeinteraction "github.com/inipew/goultroid/internal/interaction/native"
+	"github.com/inipew/goultroid/internal/logging"
 	presentationtelegram "github.com/inipew/goultroid/internal/presentation/telegram"
 	pmpermitsvc "github.com/inipew/goultroid/internal/services/pmpermit"
 	"github.com/inipew/goultroid/internal/tasks"
-	"go.uber.org/zap"
 )
 
 type a5NativeTaskClient struct{}
@@ -61,7 +61,7 @@ func TestA5NativePMPermitA2OwnerMutationAndStaleCallback(t *testing.T) {
 	}
 	defer db.Close()
 	const ownerID int64 = 12345
-	svc := pmpermitsvc.NewService(NewSQLiteRepository(db), nil, ownerID, core.NewPermissions(ownerID, nil), zap.NewNop())
+	svc := pmpermitsvc.NewService(NewSQLiteRepository(db), nil, ownerID, core.NewPermissions(ownerID, nil), logging.Nop())
 	p := New(svc)
 	registry := feature.NewRegistry()
 	scope := tasks.ScopeIdentity{Owner: "plugin:pmpermit", Generation: 1}

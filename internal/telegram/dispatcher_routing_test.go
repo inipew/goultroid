@@ -7,12 +7,12 @@ import (
 
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/core"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/tasks"
-	"go.uber.org/zap"
 )
 
 func TestDispatcher_IndexedMessageRoutingSkipsIrrelevantHandlers(t *testing.T) {
-	d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, zap.NewNop())
+	d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, logging.Nop())
 
 	var privateCalls atomic.Int32
 	var groupCalls atomic.Int32
@@ -52,7 +52,7 @@ func TestDispatcher_IndexedMessageRoutingSkipsIrrelevantHandlers(t *testing.T) {
 }
 
 func TestDispatcher_MessageRoutingSeparatesDecisionAndEventLanes(t *testing.T) {
-	d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, zap.NewNop())
+	d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, logging.Nop())
 	interest := []core.MessageHookInterest{{Directions: core.MessageDirectionIncoming, Peers: core.MessagePeerGroup}}
 	d.AddPrioritizedMessageHandlerWithRouting(PrioritySecurity, core.MessageHookRouting{
 		Lane: core.MessageHookDecision, Interests: interest,
@@ -74,7 +74,7 @@ func TestDispatcher_MessageRoutingSeparatesDecisionAndEventLanes(t *testing.T) {
 }
 
 func TestDispatcher_MessageRoutingMentionAndReplyInterests(t *testing.T) {
-	d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, zap.NewNop())
+	d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, logging.Nop())
 	d.AddPrioritizedMessageHandlerWithRouting(PriorityFeature, core.MessageHookRouting{
 		Lane: core.MessageHookEvent,
 		Interests: []core.MessageHookInterest{
@@ -103,7 +103,7 @@ func TestDispatcher_MessageRoutingMentionAndReplyInterests(t *testing.T) {
 }
 
 func TestDispatcher_MessageRoutingMediaInterest(t *testing.T) {
-	d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, zap.NewNop())
+	d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, logging.Nop())
 	d.AddPrioritizedMessageHandlerWithRouting(PriorityFeature, core.MessageHookRouting{
 		Lane: core.MessageHookEvent,
 		Interests: []core.MessageHookInterest{{
@@ -127,7 +127,7 @@ func TestDispatcher_MessageRoutingMediaInterest(t *testing.T) {
 }
 
 func TestDispatcher_RegisterMessageHookContract(t *testing.T) {
-	d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, zap.NewNop())
+	d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, logging.Nop())
 	scope := tasks.ScopeIdentity{Owner: "plugin:contract", Generation: 7}
 	stateGate := func(chatID int64) bool { return chatID == 7 }
 
@@ -169,7 +169,7 @@ func TestDispatcher_RegisterMessageHookContract(t *testing.T) {
 }
 
 func TestDispatcher_RegisterMessageHookPreservesLegacyRawLane(t *testing.T) {
-	d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, zap.NewNop())
+	d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, logging.Nop())
 	cleanup, err := d.RegisterMessageHook(core.MessageHookRegistration{
 		Scope:         tasks.ScopeIdentity{Owner: "plugin:legacy", Generation: 1},
 		Priority:      PriorityFeature,
@@ -188,7 +188,7 @@ func TestDispatcher_RegisterMessageHookPreservesLegacyRawLane(t *testing.T) {
 }
 
 func TestDispatcher_RegisterMessageHookRejectsAmbiguousHandlers(t *testing.T) {
-	d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, zap.NewNop())
+	d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, logging.Nop())
 	_, err := d.RegisterMessageHook(core.MessageHookRegistration{
 		Priority: PriorityFeature,
 		Handler: func(context.Context, *core.MessageEnvelope) error {
@@ -204,7 +204,7 @@ func TestDispatcher_RegisterMessageHookRejectsAmbiguousHandlers(t *testing.T) {
 }
 
 func TestDispatcher_LegacyHookRoutingCompatibility(t *testing.T) {
-	d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, zap.NewNop())
+	d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, logging.Nop())
 	d.AddMessageHandler(func(context.Context, tg.Entities, *tg.Message, bool, string) error { return nil })
 
 	decision, event := d.messageHandlersFor(&tg.Message{PeerID: &tg.PeerUser{UserID: 1}}, false)
@@ -214,7 +214,7 @@ func TestDispatcher_LegacyHookRoutingCompatibility(t *testing.T) {
 }
 
 func BenchmarkDispatcherMessageRouteLookup(b *testing.B) {
-	d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, zap.NewNop())
+	d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, logging.Nop())
 	noop := func(context.Context, tg.Entities, *tg.Message, bool, string) error { return nil }
 	for i := 0; i < 5; i++ {
 		d.AddPrioritizedMessageHandlerWithRouting(PriorityFeature, core.MessageHookRouting{
@@ -240,7 +240,7 @@ func BenchmarkDispatcherMessageRouteLookup(b *testing.B) {
 }
 
 func TestDispatcher_CanonicalHandlerReceivesNormalizedEnvelope(t *testing.T) {
-	d := NewDispatcher(core.NewRouter("."), core.NewPermissions(42, nil), nil, zap.NewNop())
+	d := NewDispatcher(core.NewRouter("."), core.NewPermissions(42, nil), nil, logging.Nop())
 	d.SetSelfID(42)
 
 	var got *core.MessageEnvelope

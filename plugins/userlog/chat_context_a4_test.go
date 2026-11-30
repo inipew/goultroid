@@ -5,15 +5,15 @@ import (
 	"testing"
 
 	"github.com/gotd/td/tg"
+	"github.com/inipew/goultroid/internal/logging"
 	userlogSvc "github.com/inipew/goultroid/internal/services/userlog"
 	"github.com/inipew/goultroid/plugins/userlog"
-	"go.uber.org/zap"
 )
 
 func TestA4UserlogIgnoresBroadcastAndAnonymousSender(t *testing.T) {
 	db := setupTestDB(t)
 	mockTG := &mockTelegram{}
-	svc := userlogSvc.NewService(userlogSvc.NewSQLiteRepository(db), mockTG, zap.NewNop())
+	svc := userlogSvc.NewService(userlogSvc.NewSQLiteRepository(db), mockTG, logging.Nop())
 	if err := svc.SetLogChat(context.Background(), 777); err != nil {
 		t.Fatal(err)
 	}

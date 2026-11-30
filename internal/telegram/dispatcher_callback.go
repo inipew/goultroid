@@ -8,8 +8,8 @@ import (
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/core"
 	rootinteraction "github.com/inipew/goultroid/internal/interaction"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/tasks"
-	"go.uber.org/zap"
 )
 
 // RegisterHooks binds message, edit, delete, callback query, inline query, and reaction handlers to a tg.UpdateDispatcher.
@@ -177,7 +177,7 @@ func (d *Dispatcher) dispatchNativeInteraction(ctx context.Context, event *core.
 		return false, nil
 	}
 	if err != nil {
-		d.logger.Debug("native interaction callback rejected", zap.Int64("query_id", event.QueryID), zap.Error(err))
+		d.logger.Debug("native interaction callback rejected", logging.Int64("query_id", event.QueryID), logging.Error(err))
 	}
 	return true, err
 }
@@ -222,9 +222,12 @@ func (d *Dispatcher) OnBotCallbackQuery(ctx context.Context, e tg.Entities, upda
 		callbackClaim, isNew, claimErr = d.beginCallbackClaim(ctx, key)
 		if claimErr != nil {
 			d.logger.Error("callback idempotency claim failed",
-				zap.String("key", key),
-				zap.Int64("query_id", update.QueryID),
-				zap.Error(claimErr),
+				logging.Component("telegram"),
+				logging.Operation("callback"),
+				logging.Event("callback_idempotency_claim_failed"),
+				logging.String("key", key),
+				logging.Int64("query_id", update.QueryID),
+				logging.Error(claimErr),
 			)
 			if svc := d.getCallbackAnswerer(); svc != nil {
 				_ = svc.AnswerCallbackQuery(ctx, update.QueryID, "Interaction service temporarily unavailable.", true)
@@ -237,7 +240,13 @@ func (d *Dispatcher) OnBotCallbackQuery(ctx context.Context, e tg.Entities, upda
 		}
 	}
 	if err := d.reserveCallbackClaim(ctx, callbackClaim); err != nil {
-		d.logger.Error("callback reservation failed before task admission", zap.String("key", callbackClaim.key), zap.Error(err))
+		d.logger.Error("callback reservation failed before task admission",
+			logging.Component("telegram"),
+			logging.Operation("callback"),
+			logging.Event("callback_reservation_failed"),
+			logging.String("key", callbackClaim.key),
+			logging.Error(err),
+		)
 		if svc := d.getCallbackAnswerer(); svc != nil {
 			_ = svc.AnswerCallbackQuery(ctx, update.QueryID, "Interaction service temporarily unavailable.", true)
 		}
@@ -279,9 +288,12 @@ func (d *Dispatcher) OnInlineBotCallbackQuery(ctx context.Context, e tg.Entities
 		callbackClaim, isNew, claimErr = d.beginCallbackClaim(ctx, key)
 		if claimErr != nil {
 			d.logger.Error("inline callback idempotency claim failed",
-				zap.String("key", key),
-				zap.Int64("query_id", update.QueryID),
-				zap.Error(claimErr),
+				logging.Component("telegram"),
+				logging.Operation("inline_callback"),
+				logging.Event("inline_callback_idempotency_claim_failed"),
+				logging.String("key", key),
+				logging.Int64("query_id", update.QueryID),
+				logging.Error(claimErr),
 			)
 			if svc := d.getCallbackAnswerer(); svc != nil {
 				_ = svc.AnswerCallbackQuery(ctx, update.QueryID, "Interaction service temporarily unavailable.", true)
@@ -294,7 +306,13 @@ func (d *Dispatcher) OnInlineBotCallbackQuery(ctx context.Context, e tg.Entities
 		}
 	}
 	if err := d.reserveCallbackClaim(ctx, callbackClaim); err != nil {
-		d.logger.Error("inline callback reservation failed before task admission", zap.String("key", callbackClaim.key), zap.Error(err))
+		d.logger.Error("inline callback reservation failed before task admission",
+			logging.Component("telegram"),
+			logging.Operation("inline_callback"),
+			logging.Event("inline_callback_reservation_failed"),
+			logging.String("key", callbackClaim.key),
+			logging.Error(err),
+		)
 		if svc := d.getCallbackAnswerer(); svc != nil {
 			_ = svc.AnswerCallbackQuery(ctx, update.QueryID, "Interaction service temporarily unavailable.", true)
 		}
@@ -350,7 +368,7 @@ func (d *Dispatcher) OnBotInlineQuery(ctx context.Context, e tg.Entities, update
 		})
 		if err != nil {
 			d.inFlight.Done()
-			d.logger.Warn("inline query admission rejected", zap.Int64("query_id", update.QueryID), zap.Error(err))
+			d.logger.Warn("inline query admission rejected", logging.Int64("query_id", update.QueryID), logging.Error(err))
 			return err
 		}
 		return nil

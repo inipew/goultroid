@@ -10,8 +10,8 @@ import (
 	"github.com/inipew/goultroid/internal/assistant/command"
 	"github.com/inipew/goultroid/internal/core"
 	"github.com/inipew/goultroid/internal/execution"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/tasks"
-	"go.uber.org/zap"
 )
 
 type p7lRejectTaskClient struct {
@@ -64,7 +64,7 @@ func TestP7LAssistantGroupSurfaceMatrix(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			router := command.NewRouter(zap.NewNop())
+			router := command.NewRouter(logging.Nop())
 			called := false
 			coreRouter := core.NewRouter(".")
 			if err := coreRouter.Register(core.Command{
@@ -142,7 +142,7 @@ func TestP7LGlobalPrivilegeDoesNotReplaceTelegramGroupRole(t *testing.T) {
 				cached: principal,
 				fresh:  principal,
 			}
-			router := command.NewRouter(zap.NewNop())
+			router := command.NewRouter(logging.Nop())
 			router.SetOwner(ownerID, func() []int64 { return []int64{sudoID} })
 			router.SetTasks(client)
 			router.SetGroupRoleResolver(resolver)
@@ -193,7 +193,7 @@ func TestP7LGlobalPrivilegeDoesNotReplaceTelegramGroupRole(t *testing.T) {
 func TestP7LTaskAdmissionRejectionNeverExecutesGroupHandler(t *testing.T) {
 	rejection := tasks.NewAdmissionError(tasks.ReasonOwnerQueueFull, tasks.ErrOwnerQueueFull)
 	taskClient := &p7lRejectTaskClient{err: rejection}
-	router := command.NewRouter(zap.NewNop())
+	router := command.NewRouter(logging.Nop())
 	router.SetTasks(taskClient)
 
 	called := false
@@ -233,7 +233,7 @@ func TestP7LTaskAdmissionRejectionNeverExecutesGroupHandler(t *testing.T) {
 
 func TestP7LHighCardinalityTopicsShareChatQuotaButKeepOrderingIdentity(t *testing.T) {
 	taskClient := &p7cTaskClient{}
-	router := command.NewRouter(zap.NewNop())
+	router := command.NewRouter(logging.Nop())
 	router.SetTasks(taskClient)
 
 	coreRouter := core.NewRouter(".")

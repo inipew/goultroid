@@ -41,7 +41,7 @@ func (m ModuleType) Register(ctx context.Context, rt *module.Runtime) error {
 	repo := NewSQLiteRepository(rt.DB)
 	client := NewClient(DefaultClientConfig(), repo, nil)
 	p := New(repo, client)
-	p.SetLogger(rt.Logger)
+	p.SetLogger(rt.LoggerOrNop())
 	p.SetOwnerNotifier(rt.OwnerID, rt.MessageService)
 	p.SetNotificationServices(rt.Resolver, rt.UserlogService)
 

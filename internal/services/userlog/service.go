@@ -13,7 +13,7 @@ import (
 
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/core"
-	"go.uber.org/zap"
+	"github.com/inipew/goultroid/internal/logging"
 )
 
 const (
@@ -84,7 +84,7 @@ type Service struct {
 	repo    Repository
 	svc     Sender
 	svcFunc func() Sender
-	logger  *zap.Logger
+	logger  logging.Logger
 
 	mu         sync.RWMutex
 	cachedDest *LogDestination
@@ -99,9 +99,9 @@ type Service struct {
 }
 
 // NewService creates a new UserLog service instance.
-func NewService(repo Repository, svc any, logger *zap.Logger) *Service {
+func NewService(repo Repository, svc any, logger logging.Logger) *Service {
 	if logger == nil {
-		logger = zap.NewNop()
+		logger = logging.Nop()
 	}
 	s := &Service{
 		repo:   repo,
@@ -399,10 +399,33 @@ func (s *Service) IsFeatureEnabled(ctx context.Context, feature string) (bool, e
 	return val == "true", nil
 }
 
+func (s *Service) logEvent(ctx context.Context, isErr bool, op, event, msg string, extra ...logging.Field) {
+	if s == nil || s.logger == nil {
+		return
+	}
+	fields := make([]logging.Field, 0, 4+len(extra))
+	fields = append(fields,
+		logging.Component("userlog"),
+		logging.Operation(op),
+		logging.Event(event),
+	)
+	if cid := logging.CorrelationID(ctx); cid != "" {
+		fields = append(fields, logging.Correlation(cid))
+	}
+	fields = append(fields, extra...)
+	if isErr {
+		s.logger.Error(msg, fields...)
+	} else {
+		s.logger.Warn(msg, fields...)
+	}
+}
+
 func (s *Service) sendToLogChat(ctx context.Context, text string) error {
 	dest, err := s.GetDestination(ctx)
 	if err != nil {
-		s.logger.Error("failed to retrieve userlog destination", zap.String("error_code", "destination_lookup_failed"))
+		s.logEvent(ctx, true, "delivery", "destination_lookup_failed", "failed to retrieve userlog destination",
+			logging.String("error_code", "destination_lookup_failed"),
+		)
 		s.recordFailure(err)
 		return err
 	}
@@ -427,10 +450,10 @@ func (s *Service) sendToLogChat(ctx context.Context, text string) error {
 		return nil
 	}
 
-	s.logger.Warn("userlog delivery failed",
-		zap.String("destination_type", string(dest.Type)),
-		zap.Int64("destination_id", dest.ID),
-		zap.String("error_code", deliveryErrorCode(err)),
+	s.logEvent(ctx, false, "delivery", "delivery_failed", "userlog delivery failed",
+		logging.String("destination_type", string(dest.Type)),
+		logging.Int64("destination_id", dest.ID),
+		logging.String("error_code", deliveryErrorCode(err)),
 	)
 	s.recordFailure(err)
 	return err
@@ -459,14 +482,16 @@ func truncateRunes(s string, maxRunes int) string {
 func (s *Service) LogMention(ctx context.Context, chatTitle string, senderName string, senderID int64, messageText string) error {
 	enabled, err := s.IsFeatureEnabled(ctx, SettingTagsEnable)
 	if err != nil {
-		s.logger.Error("failed to check tags setting", zap.String("error_code", "setting_lookup_failed"))
+		s.logEvent(ctx, true, "mention", "setting_lookup_failed", "failed to check tags setting",
+			logging.String("error_code", "setting_lookup_failed"),
+		)
 		return err
 	}
 	if !enabled {
 		return nil
 	}
 
-	snippet := truncateRunes(messageText, 250)
+	snippet := truncateRunes(logging.RedactString(messageText), 250)
 
 	var fromStr string
 	if senderID > 0 {
@@ -493,14 +518,16 @@ func (s *Service) LogMention(ctx context.Context, chatTitle string, senderName s
 func (s *Service) LogPM(ctx context.Context, senderName string, senderID int64, messageText string) error {
 	enabled, err := s.IsFeatureEnabled(ctx, SettingPMsEnable)
 	if err != nil {
-		s.logger.Error("failed to check pms setting", zap.String("error_code", "setting_lookup_failed"))
+		s.logEvent(ctx, true, "pm", "setting_lookup_failed", "failed to check pms setting",
+			logging.String("error_code", "setting_lookup_failed"),
+		)
 		return err
 	}
 	if !enabled {
 		return nil
 	}
 
-	snippet := truncateRunes(messageText, 250)
+	snippet := truncateRunes(logging.RedactString(messageText), 250)
 
 	var senderStr string
 	if senderID > 0 {
@@ -530,7 +557,9 @@ func (s *Service) LogAction(ctx context.Context, action string, targetID int64, 
 func (s *Service) LogActionDetailed(ctx context.Context, action string, targetID int64, targetName string, actorID int64, chatTitle string, reason string, success bool, errDetail string) error {
 	enabled, err := s.IsFeatureEnabled(ctx, SettingActionsEnable)
 	if err != nil {
-		s.logger.Error("failed to check actions setting", zap.String("error_code", "setting_lookup_failed"))
+		s.logEvent(ctx, true, "action", "setting_lookup_failed", "failed to check actions setting",
+			logging.String("error_code", "setting_lookup_failed"),
+		)
 		return err
 	}
 	if !enabled {
@@ -541,7 +570,7 @@ func (s *Service) LogActionDetailed(ctx context.Context, action string, targetID
 	if !success {
 		statusStr = "❌ Failed"
 		if errDetail != "" {
-			statusStr += fmt.Sprintf(" (<i>%s</i>)", core.EscapeHTML(errDetail))
+			statusStr += fmt.Sprintf(" (<i>%s</i>)", core.EscapeHTML(logging.RedactString(errDetail)))
 		}
 	}
 
@@ -564,6 +593,8 @@ func (s *Service) LogActionDetailed(ctx context.Context, action string, targetID
 
 	if reason == "" {
 		reason = "None specified"
+	} else {
+		reason = logging.RedactString(reason)
 	}
 
 	text := fmt.Sprintf(

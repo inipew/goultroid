@@ -15,12 +15,12 @@ import (
 	"github.com/inipew/goultroid/internal/feature"
 	rootinteraction "github.com/inipew/goultroid/internal/interaction"
 	"github.com/inipew/goultroid/internal/interaction/orchestration"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/presentation"
 	"github.com/inipew/goultroid/internal/services/download"
 	inlineservice "github.com/inipew/goultroid/internal/services/inline"
 	"github.com/inipew/goultroid/internal/services/localization"
 	"github.com/inipew/goultroid/internal/tasks"
-	"go.uber.org/zap"
 )
 
 const (
@@ -333,10 +333,14 @@ func (p *Plugin) handleInteractiveAction(ctx *orchestration.Context, actionID st
 		if !ok || prepared.State.URL != state.URL || prepared.State.Provider != state.Provider || prepared.State.Phase != state.Phase {
 			err := fmt.Errorf("%w: downloader probe preparation is stale", core.ErrUnavailable)
 			p.getLogger().Warn("downloader: probe preparation stale",
-				zap.String("provider", state.Provider),
-				zap.String("phase", string(state.Phase)),
-				zap.Bool("has_prepared", ok),
-				zap.Error(err),
+				logging.Component("downloader"),
+				logging.Operation("probe"),
+				logging.Event("probe_preparation_stale"),
+				logging.Correlation(logging.CorrelationID(ctx.Context())),
+				logging.String("provider", state.Provider),
+				logging.String("phase", string(state.Phase)),
+				logging.Bool("has_prepared", ok),
+				logging.Error(err),
 			)
 			_ = ctx.Edit(failedView(fmt.Errorf("%w: %w", errInvalidSession, err), state.Locale))
 			ctx.Cancel()
@@ -345,13 +349,25 @@ func (p *Plugin) handleInteractiveAction(ctx *orchestration.Context, actionID st
 		p.ensureRegistry()
 		if p.registry == nil {
 			err := fmt.Errorf("%w: downloader registry unavailable", core.ErrUnavailable)
-			p.getLogger().Warn("downloader: probe registry unavailable", zap.Error(err))
+			p.getLogger().Warn("downloader: probe registry unavailable",
+				logging.Component("downloader"),
+				logging.Operation("probe"),
+				logging.Event("probe_registry_unavailable"),
+				logging.Correlation(logging.CorrelationID(ctx.Context())),
+				logging.Error(err),
+			)
 			_ = ctx.Edit(failedView(err, state.Locale))
 			ctx.Cancel()
 			return err
 		}
 		if err := ctx.Edit(probingVideoView(state.URL, state.Locale)); err != nil {
-			p.getLogger().Warn("downloader: probing status edit failed", zap.Error(err))
+			p.getLogger().Warn("downloader: probing status edit failed",
+				logging.Component("downloader"),
+				logging.Operation("probe"),
+				logging.Event("probe_status_edit_failed"),
+				logging.Correlation(logging.CorrelationID(ctx.Context())),
+				logging.Error(err),
+			)
 			return err
 		}
 		var cookiesFile string
@@ -361,13 +377,22 @@ func (p *Plugin) handleInteractiveAction(ctx *orchestration.Context, actionID st
 			cookiesFile, cleanupCookies, cookieErr = p.acquireYouTubeCookieSnapshot(ctx.Context())
 			if cookieErr != nil {
 				p.getLogger().Warn("downloader: probe cookie snapshot failed",
-					zap.String("provider", state.Provider),
-					zap.String("category", string(classifyDownloaderError(cookieErr))),
+					logging.Component("downloader"),
+					logging.Operation("probe"),
+					logging.Event("probe_cookie_snapshot_failed"),
+					logging.Correlation(logging.CorrelationID(ctx.Context())),
+					logging.String("provider", state.Provider),
+					logging.String("category", string(classifyDownloaderError(cookieErr))),
 				)
 				editCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 				if editProbeFailure, prepErr := ctx.PrepareStaticEdit(failedView(cookieErr, state.Locale)); prepErr == nil {
 					if editErr := editProbeFailure(editCtx); editErr != nil {
-						p.getLogger().Warn("downloader: probe failure view edit failed", zap.Error(editErr))
+						p.getLogger().Warn("downloader: probe failure view edit failed",
+							logging.Component("downloader"),
+							logging.Operation("probe"),
+							logging.Event("probe_failure_edit_failed"),
+							logging.Error(editErr),
+						)
 					}
 				}
 				cancel()
@@ -378,10 +403,14 @@ func (p *Plugin) handleInteractiveAction(ctx *orchestration.Context, actionID st
 		}
 		probeStart := time.Now()
 		p.getLogger().Info("downloader: probe started",
-			zap.String("provider", state.Provider),
-			zap.String("phase", string(state.Phase)),
-			zap.Int64("actor_id", ctx.Session().Binding.ActorID),
-			zap.Int64("chat_id", ctx.Session().Binding.ChatID),
+			logging.Component("downloader"),
+			logging.Operation("probe"),
+			logging.Event("probe_started"),
+			logging.Correlation(logging.CorrelationID(ctx.Context())),
+			logging.String("provider", state.Provider),
+			logging.String("phase", string(state.Phase)),
+			logging.Int64("actor_id", ctx.Session().Binding.ActorID),
+			logging.Int64("chat_id", ctx.Session().Binding.ChatID),
 		)
 		probe, err := p.registry.Probe(ctx.Context(), state.URL, download.ProbeOptions{
 			Timeout:     download.DefaultProbeTimeout,
@@ -391,33 +420,55 @@ func (p *Plugin) handleInteractiveAction(ctx *orchestration.Context, actionID st
 		if err != nil {
 			category := classifyDownloaderError(err)
 			p.getLogger().Warn("downloader: probe failed",
-				zap.String("provider", state.Provider),
-				zap.Duration("elapsed", probeDuration),
-				zap.Bool("timeout", errors.Is(err, context.DeadlineExceeded)),
-				zap.Bool("cancelled", errors.Is(err, context.Canceled)),
-				zap.String("category", string(category)),
+				logging.Component("downloader"),
+				logging.Operation("probe"),
+				logging.Event("probe_failed"),
+				logging.Correlation(logging.CorrelationID(ctx.Context())),
+				logging.String("provider", state.Provider),
+				logging.Duration("elapsed", probeDuration),
+				logging.Bool("timeout", errors.Is(err, context.DeadlineExceeded)),
+				logging.Bool("cancelled", errors.Is(err, context.Canceled)),
+				logging.String("category", string(category)),
 			)
 			editCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			if editProbeFailure, prepErr := ctx.PrepareStaticEdit(failedView(err, state.Locale)); prepErr == nil {
 				if editErr := editProbeFailure(editCtx); editErr != nil {
-					p.getLogger().Warn("downloader: probe failure view edit failed", zap.Error(editErr))
+					p.getLogger().Warn("downloader: probe failure view edit failed",
+						logging.Component("downloader"),
+						logging.Operation("probe"),
+						logging.Event("probe_failure_edit_failed"),
+						logging.Error(editErr),
+					)
 				}
 			} else {
-				p.getLogger().Warn("downloader: probe failure view prepare failed", zap.Error(prepErr))
+				p.getLogger().Warn("downloader: probe failure view prepare failed",
+					logging.Component("downloader"),
+					logging.Operation("probe"),
+					logging.Event("probe_failure_prepare_failed"),
+					logging.Error(prepErr),
+				)
 			}
 			cancel()
 			ctx.Cancel()
 			return err
 		}
 		p.getLogger().Info("downloader: probe complete",
-			zap.String("provider", state.Provider),
-			zap.Duration("elapsed", probeDuration),
-			zap.Int("quality_count", len(probe.VideoQualities)),
-			zap.Bool("has_title", probe.Title != ""),
+			logging.Component("downloader"),
+			logging.Operation("probe"),
+			logging.Event("probe_completed"),
+			logging.Correlation(logging.CorrelationID(ctx.Context())),
+			logging.String("provider", state.Provider),
+			logging.Duration("elapsed", probeDuration),
+			logging.Int("quality_count", len(probe.VideoQualities)),
+			logging.Bool("has_title", probe.Title != ""),
 		)
 		if len(probe.VideoQualities) == 0 {
 			p.getLogger().Info("downloader: probe returned no canonical MP4 qualities, showing best-only view",
-				zap.String("provider", state.Provider),
+				logging.Component("downloader"),
+				logging.Operation("probe"),
+				logging.Event("probe_best_only_fallback"),
+				logging.Correlation(logging.CorrelationID(ctx.Context())),
+				logging.String("provider", state.Provider),
 			)
 		}
 		state.Phase = phaseVideoFormat

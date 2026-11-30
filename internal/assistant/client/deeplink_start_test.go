@@ -11,9 +11,9 @@ import (
 	"github.com/inipew/goultroid/internal/assistant/command"
 	assistantdeeplink "github.com/inipew/goultroid/internal/assistant/deeplink"
 	"github.com/inipew/goultroid/internal/database"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/services/pmrelay"
 	"github.com/inipew/goultroid/internal/tasks"
-	"go.uber.org/zap"
 )
 
 type startDeepLinkProvider struct {
@@ -123,7 +123,7 @@ func TestAssistantStartDeepLinkCarriesScopeAndMediaAdmission(t *testing.T) {
 	}
 
 	taskClient := &immediateDeepLinkTasks{}
-	client := NewAssistantClient(1, "hash", "token", zap.NewNop())
+	client := NewAssistantClient(1, "hash", "token", logging.Nop())
 	audience, audienceRepo := newAssistantAudienceRegistry(t)
 	client.SetAudienceRegistry(audience)
 	client.SetDeepLinkRouter(router)
@@ -177,7 +177,7 @@ func TestAssistantStartDeepLinkUnauthorizedDoesNotBurnSingleUse(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	client := NewAssistantClient(1, "hash", "token", zap.NewNop())
+	client := NewAssistantClient(1, "hash", "token", logging.Nop())
 	client.SetDeepLinkRouter(router)
 	client.SetTasks(&immediateDeepLinkTasks{})
 	unauthorized := &publicStartInteraction{}
@@ -216,7 +216,7 @@ func TestAssistantStartDeepLinkAdmissionFailureDoesNotBurnSingleUse(t *testing.T
 		t.Fatal(err)
 	}
 
-	client := NewAssistantClient(1, "hash", "token", zap.NewNop())
+	client := NewAssistantClient(1, "hash", "token", logging.Nop())
 	client.SetDeepLinkRouter(router)
 	client.SetTasks(&immediateDeepLinkTasks{rejectErr: errors.New("admission rejected")})
 	failed := &publicStartInteraction{}
@@ -287,7 +287,7 @@ func TestAssistantStartDeepLinkRejectsGroupDelivery(t *testing.T) {
 	}
 
 	taskClient := &immediateDeepLinkTasks{}
-	client := NewAssistantClient(1, "hash", "token", zap.NewNop())
+	client := NewAssistantClient(1, "hash", "token", logging.Nop())
 	client.SetDeepLinkRouter(router)
 	client.SetTasks(taskClient)
 	interaction := &publicStartInteraction{}
@@ -350,7 +350,7 @@ func TestAssistantStartFailedDeepLinkDoesNotTouchAudience(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	client := NewAssistantClient(1, "hash", "token", zap.NewNop())
+	client := NewAssistantClient(1, "hash", "token", logging.Nop())
 	audience, repo := newAssistantAudienceRegistry(t)
 	client.SetAudienceRegistry(audience)
 	client.SetDeepLinkRouter(router)

@@ -8,14 +8,14 @@ import (
 	"github.com/inipew/goultroid/internal/assistant/command"
 	"github.com/inipew/goultroid/internal/core"
 	"github.com/inipew/goultroid/internal/execution"
-	"go.uber.org/zap"
+	"github.com/inipew/goultroid/internal/logging"
 )
 
 func TestCommandRouter_InvocationPolicyIsSeparateFromPermission(t *testing.T) {
 	const ownerID int64 = 100
 	const regularID int64 = 300
 
-	r := command.NewRouter(zap.NewNop())
+	r := command.NewRouter(logging.Nop())
 	r.SetOwner(ownerID, nil)
 
 	var privateEveryoneRan bool

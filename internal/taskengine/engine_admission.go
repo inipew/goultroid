@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/inipew/goultroid/internal/admission"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/tasks"
 )
 
@@ -18,7 +19,18 @@ func (e *Engine) sendSubmitControl(ctx context.Context, spec tasks.WorkSpec) (en
 	e.mu.Unlock()
 	if rootCtx == nil {
 		e.admissionRejections.Add(1)
-		return engineReply{}, tasks.NewAdmissionError(tasks.ReasonEngineQuiescing, tasks.ErrEngineQuiescing)
+		err := tasks.NewAdmissionError(tasks.ReasonEngineQuiescing, tasks.ErrEngineQuiescing)
+		e.getLogger().Warn("task admission rejected",
+			logging.Component("taskengine"),
+			logging.Operation("submit"),
+			logging.Event("task_admission_rejected"),
+			logging.String("pool", string(spec.Pool)),
+			logging.ErrorCategoryField(logging.CategoryResource),
+			logging.Retryable(true),
+			logging.Correlation(logging.CorrelationID(ctx)),
+			logging.Error(err),
+		)
+		return engineReply{}, err
 	}
 	if timeout <= 0 {
 		timeout = 5 * time.Second
@@ -35,6 +47,7 @@ func (e *Engine) sendSubmitControl(ctx context.Context, spec tasks.WorkSpec) (en
 	if err := e.enqueueRequest(ctx, queued); err != nil {
 		e.admissionRejections.Add(1)
 		e.releaseRequest(queued)
+		e.logAdmissionRejected(ctx, spec.Pool, err)
 		return engineReply{}, err
 	}
 
@@ -43,17 +56,24 @@ func (e *Engine) sendSubmitControl(ctx context.Context, spec tasks.WorkSpec) (en
 	for {
 		select {
 		case rep := <-reply:
+			if rep.err != nil {
+				e.logAdmissionRejected(ctx, spec.Pool, rep.err)
+			}
 			return rep, nil
 		case <-ctxDone:
 			if decision.decide(decisionCancelled) {
-				return engineReply{}, tasks.NewAdmissionError(tasks.ReasonLinearizationCancel, errors.Join(tasks.ErrLinearizationCancel, ctx.Err()))
+				err := tasks.NewAdmissionError(tasks.ReasonLinearizationCancel, errors.Join(tasks.ErrLinearizationCancel, ctx.Err()))
+				e.logAdmissionRejected(ctx, spec.Pool, err)
+				return engineReply{}, err
 			}
 			// Coordinator already published accepted/rejected; cancellation can
 			// no longer mask it. Disable this closed channel and wait for reply.
 			ctxDone = nil
 		case <-rootDone:
 			if decision.decide(decisionCancelled) {
-				return engineReply{}, tasks.NewAdmissionError(tasks.ReasonEngineQuiescing, tasks.ErrEngineQuiescing)
+				err := tasks.NewAdmissionError(tasks.ReasonEngineQuiescing, tasks.ErrEngineQuiescing)
+				e.logAdmissionRejected(ctx, spec.Pool, err)
+				return engineReply{}, err
 			}
 			rootDone = nil
 		}
@@ -169,6 +189,7 @@ func (e *Engine) admitSubmit(loopCtx context.Context, callerCtx context.Context,
 		callbackReserved: callbackReserved,
 		admittedAt:       now,
 		queuedAt:         now,
+		correlationID:    logging.CorrelationID(callerCtx),
 	}
 	ticket := &engineTicket{taskID: spec.ID, engine: e, done: doneCh, rec: rec}
 	rec.ticket = ticket
@@ -296,4 +317,39 @@ func (e *Engine) Submit(ctx context.Context, spec tasks.WorkSpec) (tasks.Ticket,
 		return nil, err
 	}
 	return rep.ticket, rep.err
+}
+
+func (e *Engine) logAdmissionRejected(ctx context.Context, pool tasks.PoolID, err error) {
+	cat, retryable := classifyAdmissionError(err)
+	e.getLogger().Warn("task admission rejected",
+		logging.Component("taskengine"),
+		logging.Operation("submit"),
+		logging.Event("task_admission_rejected"),
+		logging.String("pool", string(pool)),
+		logging.ErrorCategoryField(cat),
+		logging.Retryable(retryable),
+		logging.Correlation(logging.CorrelationID(ctx)),
+		logging.Error(err),
+	)
+}
+
+func classifyAdmissionError(err error) (logging.ErrorCategory, bool) {
+	if err == nil {
+		return logging.CategoryNone, false
+	}
+	if errors.Is(err, context.Canceled) || errors.Is(err, tasks.ErrLinearizationCancel) ||
+		errors.Is(err, context.DeadlineExceeded) || errors.Is(err, tasks.ErrDeadlineExpired) {
+		return logging.CategoryCancellation, false
+	}
+	if errors.Is(err, tasks.ErrScopeClosed) {
+		return logging.CategoryAuthorization, false
+	}
+	if errors.Is(err, tasks.ErrUnknownHandler) {
+		return logging.CategoryValidation, false
+	}
+	var admErr *tasks.AdmissionError
+	if errors.As(err, &admErr) {
+		return logging.CategoryResource, true
+	}
+	return logging.ClassifyError(err)
 }

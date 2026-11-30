@@ -7,10 +7,10 @@ import (
 	"time"
 
 	"github.com/inipew/goultroid/internal/core"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/plugin"
 	userlogSvc "github.com/inipew/goultroid/internal/services/userlog"
 	"github.com/inipew/goultroid/plugins/userlog"
-	"go.uber.org/zap"
 )
 
 type a6C2UnavailableSettings struct {
@@ -25,7 +25,7 @@ func TestA6C2UserLogRestartPrimesDestinationBeforeMessageAdmission(t *testing.T)
 	db := setupTestDB(t)
 	repo := userlogSvc.NewSQLiteRepository(db)
 	ctx := context.Background()
-	config := userlogSvc.NewService(repo, &mockTelegram{}, zap.NewNop())
+	config := userlogSvc.NewService(repo, &mockTelegram{}, logging.Nop())
 	if err := config.SetDestination(ctx, userlogSvc.LogDestination{
 		Type: userlogSvc.LogDestinationChat, ID: 777,
 	}); err != nil {
@@ -45,7 +45,7 @@ func TestA6C2UserLogRestartPrimesDestinationBeforeMessageAdmission(t *testing.T)
 	}
 	for generation := 0; generation < 2; generation++ {
 		transport := &mockTelegram{}
-		service := userlogSvc.NewService(repo, transport, zap.NewNop())
+		service := userlogSvc.NewService(repo, transport, logging.Nop())
 		if service.IsLogDestinationRef(msg.Peer) {
 			t.Fatal("test requires an initially cold destination cache")
 		}
@@ -82,7 +82,7 @@ func TestA6C2UserLogRestartPrimesDestinationBeforeMessageAdmission(t *testing.T)
 func TestA6C2UserLogFailsActivationWhenDestinationCannotBeLoaded(t *testing.T) {
 	db := setupTestDB(t)
 	repo := &a6C2UnavailableSettings{Repository: userlogSvc.NewSQLiteRepository(db)}
-	p := userlog.New(userlogSvc.NewService(repo, &mockTelegram{}, zap.NewNop()), 12345)
+	p := userlog.New(userlogSvc.NewService(repo, &mockTelegram{}, logging.Nop()), 12345)
 	scope := plugin.NewScope(context.Background(), "plugin:userlog")
 	if err := p.InitScope(scope.Context(), scope); err == nil {
 		t.Fatal("plugin activated without determining the configured destination")

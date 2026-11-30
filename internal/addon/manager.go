@@ -10,9 +10,9 @@ import (
 	"time"
 
 	"github.com/inipew/goultroid/internal/core"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/platform/process"
 	"github.com/inipew/goultroid/internal/tasks"
-	"go.uber.org/zap"
 )
 
 // Manager coordinates addon installation, validation, capability gating,
@@ -28,7 +28,7 @@ type Manager struct {
 	broker       *CapabilityBroker
 	procMgr      *process.Manager
 	appVersion   string
-	logger       *zap.Logger
+	logger       logging.Logger
 	shuttingDown atomic.Bool
 
 	runtimeMu         sync.RWMutex
@@ -41,9 +41,9 @@ type Manager struct {
 	runtimeGeneration atomic.Uint64
 }
 
-func NewManager(repo Repository, gate *CapabilityGate, appVersion string, logger *zap.Logger) *Manager {
+func NewManager(repo Repository, gate *CapabilityGate, appVersion string, logger logging.Logger) *Manager {
 	if logger == nil {
-		logger = zap.NewNop()
+		logger = logging.Nop()
 	}
 	if gate == nil {
 		gate = NewCapabilityGate()
@@ -105,7 +105,12 @@ func (m *Manager) LoadInstalled(ctx context.Context) error {
 			count++
 		}
 	}
-	m.logger.Info("loaded active external addons", zap.Int("active_count", count))
+	m.logger.Info("loaded active external addons",
+		logging.Component("addon"),
+		logging.Operation("load"),
+		logging.Event("addons_loaded"),
+		logging.Int("active_count", count),
+	)
 	return nil
 }
 
@@ -146,7 +151,14 @@ func (m *Manager) Install(ctx context.Context, rawManifest []byte, sourceURL str
 		}
 	}
 	m.gate.Register(manifest.Name, manifest.Capabilities)
-	m.logger.Info("installed addon", zap.String("name", manifest.Name), zap.String("version", manifest.Version), zap.Int("capabilities", len(manifest.Capabilities)))
+	m.logger.Info("installed addon",
+		logging.Component("addon"),
+		logging.Operation("install"),
+		logging.Event("addon_installed"),
+		logging.String("name", manifest.Name),
+		logging.String("version", manifest.Version),
+		logging.Int("capabilities", len(manifest.Capabilities)),
+	)
 	return manifest, nil
 }
 
@@ -242,7 +254,14 @@ func (m *Manager) StartRuntime(ctx context.Context, name, executable, expectedSH
 
 	go m.watchRuntime(cleanName, runtime)
 
-	m.logger.Info("started addon runtime", zap.String("name", cleanName), zap.String("executable", executable), zap.Uint64("generation", binding.scope.Generation))
+	m.logger.Info("started addon runtime",
+		logging.Component("addon"),
+		logging.Operation("start_runtime"),
+		logging.Event("addon_runtime_started"),
+		logging.String("name", cleanName),
+		logging.String("executable", executable),
+		logging.Uint64("generation", binding.scope.Generation),
+	)
 	return nil
 }
 
@@ -404,12 +423,23 @@ func (m *Manager) Uninstall(ctx context.Context, name string) error {
 	}
 	if contracts, ok := m.repo.(ContractRepository); ok {
 		if err := contracts.DeleteContract(ctx, cleanName); err != nil {
-			m.logger.Warn("failed to delete stale addon contract", zap.String("name", cleanName), zap.Error(err))
+			m.logger.Warn("failed to delete stale addon contract",
+				logging.Component("addon"),
+				logging.Operation("uninstall"),
+				logging.Event("addon_contract_delete_failed"),
+				logging.String("name", cleanName),
+				logging.Error(err),
+			)
 		}
 	}
 	m.gate.Unregister(cleanName)
 	m.gate.ClearPrivileged(cleanName)
-	m.logger.Info("uninstalled addon", zap.String("name", cleanName))
+	m.logger.Info("uninstalled addon",
+		logging.Component("addon"),
+		logging.Operation("uninstall"),
+		logging.Event("addon_uninstalled"),
+		logging.String("name", cleanName),
+	)
 	return nil
 }
 
@@ -429,7 +459,12 @@ func (m *Manager) Enable(ctx context.Context, name string) error {
 		return err
 	}
 	m.gate.Register(cleanName, parseCapabilitiesString(rec.Capabilities))
-	m.logger.Info("enabled addon", zap.String("name", cleanName))
+	m.logger.Info("enabled addon",
+		logging.Component("addon"),
+		logging.Operation("enable"),
+		logging.Event("addon_enabled"),
+		logging.String("name", cleanName),
+	)
 	return nil
 }
 
@@ -452,7 +487,12 @@ func (m *Manager) Disable(ctx context.Context, name string) error {
 		return err
 	}
 	m.gate.Unregister(cleanName)
-	m.logger.Info("disabled addon", zap.String("name", cleanName))
+	m.logger.Info("disabled addon",
+		logging.Component("addon"),
+		logging.Operation("disable"),
+		logging.Event("addon_disabled"),
+		logging.String("name", cleanName),
+	)
 	return nil
 }
 

@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/inipew/goultroid/internal/core"
-	"go.uber.org/zap"
+	"github.com/inipew/goultroid/internal/logging"
 )
 
 func TestM2RuntimeServiceKeepsNarrowCapabilitiesWithoutCompatAggregate(t *testing.T) {
@@ -12,7 +12,7 @@ func TestM2RuntimeServiceKeepsNarrowCapabilitiesWithoutCompatAggregate(t *testin
 		core.NewRouter("."),
 		core.NewPermissions(1, nil),
 		nil,
-		zap.NewNop(),
+		logging.Nop(),
 	)
 	service := &Service{}
 	dispatcher.setRuntimeService(service)

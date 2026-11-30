@@ -5,8 +5,8 @@ import (
 	"time"
 
 	"github.com/gotd/td/tg"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/runtime"
-	"go.uber.org/zap"
 )
 
 // Ensure Dispatcher implements runtime.Component.
@@ -163,7 +163,12 @@ func (d *Dispatcher) peerWorker(ctx context.Context, signal <-chan struct{}) {
 		}
 		if err := r.storage.SaveEntitiesBatch(saveCtx, uList, chList, cList); err != nil {
 			d.peerSaveFailed.Add(1)
-			d.logger.Warn("failed to save entities batch to storage", zap.Error(err))
+			d.logger.Warn("failed to save entities batch to storage",
+				logging.Component("telegram"),
+				logging.Operation("peer_storage"),
+				logging.Event("peer_batch_save_failed"),
+				logging.Error(err),
+			)
 		}
 	}
 

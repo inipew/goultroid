@@ -9,12 +9,12 @@ import (
 
 	"github.com/inipew/goultroid/internal/core"
 	"github.com/inipew/goultroid/internal/execution"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/plugin"
 	"github.com/inipew/goultroid/internal/services/localization"
 	"github.com/inipew/goultroid/internal/settings"
 	"github.com/inipew/goultroid/internal/ui"
 	"github.com/inipew/goultroid/plugins/settings/usecase"
-	"go.uber.org/zap"
 )
 
 var _ plugin.Plugin = (*Plugin)(nil)
@@ -71,7 +71,7 @@ func (s *MenuState) SetTarget(ns, key string) {
 // Plugin provides interactive settings management via dashboard and CLI.
 type Plugin struct {
 	service   *settings.Service
-	logger    *zap.Logger
+	logger    logging.Logger
 	setUC     *usecase.SetSettingUseCase
 	resetUC   *usecase.ResetSettingUseCase
 	native    nativeRuntimeState
@@ -82,17 +82,19 @@ type Plugin struct {
 func New(service *settings.Service) *Plugin {
 	return &Plugin{
 		service: service,
-		logger:  zap.NewNop(),
+		logger:  logging.Nop(),
 		setUC:   &usecase.SetSettingUseCase{Service: service},
 		resetUC: &usecase.ResetSettingUseCase{Service: service},
 	}
 }
 
 // SetLogger sets the structured logger.
-func (p *Plugin) SetLogger(l *zap.Logger) {
-	if l != nil {
-		p.logger = l
+func (p *Plugin) SetLogger(l logging.Logger) {
+	if l == nil {
+		p.logger = logging.Nop()
+		return
 	}
+	p.logger = l
 }
 
 func (p *Plugin) Name() string {
@@ -168,7 +170,13 @@ func (p *Plugin) handleSettingsCommand(ctx *core.Context) error {
 
 	useButtons, err := p.service.ResolveBool(ctx.Ctx, ctx.SenderID(), ctx.ChatID(), "ui", "inline_buttons")
 	if err != nil {
-		p.logger.Debug("settings: resolve inline button preference failed", zap.Error(err))
+		p.logger.Debug("settings: resolve inline button preference failed",
+			logging.Component("settings"),
+			logging.Operation("menu"),
+			logging.Event("resolve_inline_pref_failed"),
+			logging.Correlation(logging.CorrelationID(ctx.Ctx)),
+			logging.Error(err),
+		)
 	}
 	if useButtons {
 		if ctx.IsAssistant() {

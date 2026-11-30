@@ -13,10 +13,10 @@ import (
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/core"
 	"github.com/inipew/goultroid/internal/database"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/plugin"
 	"github.com/inipew/goultroid/internal/taskengine"
 	"github.com/inipew/goultroid/internal/telegram"
-	"go.uber.org/zap"
 )
 
 // Use the production manager/dispatcher and shared TaskEngine rather than a
@@ -55,7 +55,7 @@ func TestA7BAFKManagedConcurrentAutoUnAFKAndGenerationIsolatedWelcome(t *testing
 		}
 	}()
 	router := core.NewRouter(".")
-	dispatcher := telegram.NewDispatcher(router, core.NewPermissions(ownerID, nil), nil, zap.NewNop())
+	dispatcher := telegram.NewDispatcher(router, core.NewPermissions(ownerID, nil), nil, logging.Nop())
 	dispatcher.SetTasks(engine)
 	dispatcher.SetSelfID(ownerID)
 	dispatcher.SetService(svc)

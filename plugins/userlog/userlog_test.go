@@ -10,11 +10,11 @@ import (
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/core"
 	"github.com/inipew/goultroid/internal/database"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/plugin"
 	userlogSvc "github.com/inipew/goultroid/internal/services/userlog"
 	"github.com/inipew/goultroid/internal/telegram"
 	"github.com/inipew/goultroid/plugins/userlog"
-	"go.uber.org/zap"
 )
 
 func handleMessageEvent(p *userlog.Plugin, ctx context.Context, e tg.Entities, msg *tg.Message, isCmd bool, cmdName string) error {
@@ -84,7 +84,7 @@ func TestUserLogPlugin(t *testing.T) {
 	db := setupTestDB(t)
 	repo := userlogSvc.NewSQLiteRepository(db)
 	mockTG := &mockTelegram{}
-	svc := userlogSvc.NewService(repo, mockTG, zap.NewNop())
+	svc := userlogSvc.NewService(repo, mockTG, logging.Nop())
 	p := userlog.New(svc, 12345)
 	initializePlugin(t, p)
 
@@ -180,7 +180,7 @@ func TestUserLogPlugin_HandleIncomingMessage(t *testing.T) {
 	db := setupTestDB(t)
 	repo := userlogSvc.NewSQLiteRepository(db)
 	mockTG := &mockTelegram{}
-	svc := userlogSvc.NewService(repo, mockTG, zap.NewNop())
+	svc := userlogSvc.NewService(repo, mockTG, logging.Nop())
 	_ = svc.SetLogChat(context.Background(), 777)
 	p := userlog.New(svc, 12345)
 	initializePlugin(t, p)
@@ -344,7 +344,7 @@ func TestUserLogPlugin_AdminActionEvent(t *testing.T) {
 	db := setupTestDB(t)
 	repo := userlogSvc.NewSQLiteRepository(db)
 	mockTG := &mockTelegram{}
-	svc := userlogSvc.NewService(repo, mockTG, zap.NewNop())
+	svc := userlogSvc.NewService(repo, mockTG, logging.Nop())
 	_ = svc.SetLogChat(context.Background(), 777)
 	p := userlog.New(svc, 12345)
 	initializePlugin(t, p)
@@ -382,7 +382,7 @@ func TestUserLogPlugin_PMPermitEvent(t *testing.T) {
 	db := setupTestDB(t)
 	repo := userlogSvc.NewSQLiteRepository(db)
 	mockTG := &mockTelegram{}
-	svc := userlogSvc.NewService(repo, mockTG, zap.NewNop())
+	svc := userlogSvc.NewService(repo, mockTG, logging.Nop())
 	_ = svc.SetLogChat(context.Background(), 777)
 	p := userlog.New(svc, 12345)
 	initializePlugin(t, p)
@@ -446,7 +446,7 @@ func TestUserLogWorkerStartsLazilyAndRetiresWhenIdle(t *testing.T) {
 	db := setupTestDB(t)
 	repo := userlogSvc.NewSQLiteRepository(db)
 	mockTG := &mockTelegram{}
-	svc := userlogSvc.NewService(repo, mockTG, zap.NewNop())
+	svc := userlogSvc.NewService(repo, mockTG, logging.Nop())
 	if err := svc.SetLogChat(context.Background(), 777); err != nil {
 		t.Fatal(err)
 	}
@@ -502,7 +502,7 @@ func TestUserLogLifecycleRestartRebindsEventBus(t *testing.T) {
 	db := setupTestDB(t)
 	repo := userlogSvc.NewSQLiteRepository(db)
 	mockTG := &mockTelegram{}
-	svc := userlogSvc.NewService(repo, mockTG, zap.NewNop())
+	svc := userlogSvc.NewService(repo, mockTG, logging.Nop())
 	if err := svc.SetLogChat(context.Background(), 777); err != nil {
 		t.Fatal(err)
 	}

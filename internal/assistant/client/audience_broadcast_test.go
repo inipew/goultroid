@@ -11,11 +11,11 @@ import (
 	assistantinteraction "github.com/inipew/goultroid/internal/assistant/interaction"
 	"github.com/inipew/goultroid/internal/assistant/peer"
 	"github.com/inipew/goultroid/internal/core"
+	"github.com/inipew/goultroid/internal/logging"
 	broadcastsvc "github.com/inipew/goultroid/internal/services/broadcast"
 	"github.com/inipew/goultroid/internal/services/pmrelay"
 	"github.com/inipew/goultroid/internal/taskengine"
 	"github.com/inipew/goultroid/internal/tasks"
-	"go.uber.org/zap"
 )
 
 type audienceBroadcastAPI struct {
@@ -90,10 +90,10 @@ func TestAssistantBroadcastAudienceUsesExistingBroadcastEngineAndBotSender(t *te
 	})
 
 	defaultTransport := &defaultBroadcastTransport{}
-	broadcast := broadcastsvc.NewService(defaultTransport, zap.NewNop())
+	broadcast := broadcastsvc.NewService(defaultTransport, logging.Nop())
 	broadcast.SetTasks(engine)
 
-	c := NewAssistantClient(1, "hash", "token", zap.NewNop())
+	c := NewAssistantClient(1, "hash", "token", logging.Nop())
 	c.SetAudienceRegistry(registry)
 	c.SetBroadcastService(broadcast)
 	for _, userID := range []int64{11, 22, 33} {
@@ -103,7 +103,7 @@ func TestAssistantBroadcastAudienceUsesExistingBroadcastEngineAndBotSender(t *te
 	}
 	api := &audienceBroadcastAPI{}
 	c.mu.Lock()
-	c.interaction = assistantinteraction.NewClientInteraction(api, zap.NewNop())
+	c.interaction = assistantinteraction.NewClientInteraction(api, logging.Nop())
 	c.mu.Unlock()
 
 	report, err := c.BroadcastAudience(ctx, broadcastsvc.BroadcastRequest{Text: "hello audience"})
@@ -169,10 +169,10 @@ func TestAssistantBroadcastAudienceAccountsForPrunedSnapshotMember(t *testing.T)
 		_ = engine.Stop(stopCtx)
 	})
 
-	broadcast := broadcastsvc.NewService(&defaultBroadcastTransport{}, zap.NewNop())
+	broadcast := broadcastsvc.NewService(&defaultBroadcastTransport{}, logging.Nop())
 	broadcast.SetTasks(engine)
 
-	c := NewAssistantClient(1, "hash", "token", zap.NewNop())
+	c := NewAssistantClient(1, "hash", "token", logging.Nop())
 	c.SetAudienceRegistry(&shrinkingAudienceRegistry{now: time.Now().UTC()})
 	c.SetBroadcastService(broadcast)
 	c.resolver.Cache().Put(peer.PeerRecord{
@@ -180,7 +180,7 @@ func TestAssistantBroadcastAudienceAccountsForPrunedSnapshotMember(t *testing.T)
 	})
 	api := &audienceBroadcastAPI{}
 	c.mu.Lock()
-	c.interaction = assistantinteraction.NewClientInteraction(api, zap.NewNop())
+	c.interaction = assistantinteraction.NewClientInteraction(api, logging.Nop())
 	c.mu.Unlock()
 
 	report, err := c.BroadcastAudience(ctx, broadcastsvc.BroadcastRequest{Text: "snapshot"})
@@ -196,7 +196,7 @@ func TestAssistantBroadcastAudienceAccountsForPrunedSnapshotMember(t *testing.T)
 }
 
 func TestAssistantBroadcastAudienceRejectsCallerTargetAuthority(t *testing.T) {
-	c := NewAssistantClient(1, "hash", "token", zap.NewNop())
+	c := NewAssistantClient(1, "hash", "token", logging.Nop())
 
 	_, err := c.BroadcastAudience(context.Background(), broadcastsvc.BroadcastRequest{
 		Targets: []tg.InputPeerClass{&tg.InputPeerUser{UserID: 42}},

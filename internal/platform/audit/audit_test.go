@@ -7,12 +7,14 @@ import (
 	"testing"
 
 	"github.com/inipew/goultroid/internal/core"
+	"github.com/inipew/goultroid/internal/logging"
+	"github.com/inipew/goultroid/internal/logging/zaplog"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest/observer"
 )
 
 func TestAuditService_RecordAndRecent(t *testing.T) {
-	svc := NewService(zap.NewNop(), 3)
+	svc := NewService(logging.Nop(), 3)
 
 	ctx := core.WithCorrelationID(context.Background(), "cid-audit-test")
 
@@ -55,7 +57,7 @@ func TestAuditService_RecordAndRecent(t *testing.T) {
 func TestA6AuditDetailsAreSafeBoundedAndImmutable(t *testing.T) {
 	const secret = "private-token-never-log"
 	coreLogger, observed := observer.New(zap.InfoLevel)
-	svc := NewService(zap.New(coreLogger), 2)
+	svc := NewService(zaplog.Wrap(zap.New(coreLogger)), 2)
 	details := map[string]any{
 		"found":          true,
 		"arg_count":      2,
@@ -99,7 +101,7 @@ func (e a6SecretError) Error() string { return e.value }
 func errorsContainingSecret(value string) error { return a6SecretError{value: value} }
 
 func TestA6AuditDetailsRejectNonScalarAndWrongType(t *testing.T) {
-	svc := NewService(zap.NewNop(), 2)
+	svc := NewService(logging.Nop(), 2)
 	if err := svc.Record(context.Background(), AuditEvent{
 		Action: "audit.type.boundary",
 		Details: map[string]any{

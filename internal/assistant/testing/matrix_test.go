@@ -12,7 +12,7 @@ import (
 	"github.com/inipew/goultroid/internal/core"
 	"github.com/inipew/goultroid/internal/execution"
 	rootinteraction "github.com/inipew/goultroid/internal/interaction"
-	"go.uber.org/zap"
+	"github.com/inipew/goultroid/internal/logging"
 )
 
 func TestIntegration_PostCutoverMatrix(t *testing.T) {
@@ -81,7 +81,7 @@ func TestIntegration_PostCutoverMatrix(t *testing.T) {
 	})
 
 	t.Run("Command_Dispatch_AllCommands", func(t *testing.T) {
-		r := command.NewRouter(zap.NewNop())
+		r := command.NewRouter(logging.Nop())
 		r.Register("/start", func(c *command.Context) error {
 			_, err := c.Reply("start", nil)
 			return err
@@ -108,7 +108,7 @@ func TestIntegration_PostCutoverMatrix(t *testing.T) {
 
 	t.Run("Observability_Metrics_Emitted", func(t *testing.T) {
 		metrics := core.NewDefaultMetricsTracker()
-		cmdRouter := command.NewRouter(zap.NewNop())
+		cmdRouter := command.NewRouter(logging.Nop())
 		cmdRouter.SetMetricsCollector(metrics)
 
 		coreRouter := core.NewRouter(".")

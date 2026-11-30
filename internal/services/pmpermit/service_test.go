@@ -9,8 +9,8 @@ import (
 
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/core"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/services/pmpermit"
-	"go.uber.org/zap"
 )
 
 type mockRepo struct {
@@ -174,7 +174,7 @@ func setupTestDB(t *testing.T) *mockRepo {
 func TestPMPermit_Bypass(t *testing.T) {
 	db := setupTestDB(t)
 	perms := core.NewPermissions(12345, []int64{99999})
-	svc := pmpermit.NewService(db, nil, 12345, perms, zap.NewNop())
+	svc := pmpermit.NewService(db, nil, 12345, perms, logging.Nop())
 
 	ctx := context.Background()
 
@@ -200,7 +200,7 @@ func TestPMPermit_Bypass(t *testing.T) {
 func TestPMPermit_ApproveAndExpire(t *testing.T) {
 	db := setupTestDB(t)
 	perms := core.NewPermissions(12345, nil)
-	svc := pmpermit.NewService(db, nil, 12345, perms, zap.NewNop())
+	svc := pmpermit.NewService(db, nil, 12345, perms, logging.Nop())
 
 	ctx := context.Background()
 	targetUser := int64(77777)
@@ -237,7 +237,7 @@ func TestPMPermit_HandleIncomingPM(t *testing.T) {
 	db := setupTestDB(t)
 	mockTG := &mockTelegram{}
 	perms := core.NewPermissions(12345, nil)
-	svc := pmpermit.NewService(db, mockTG, 12345, perms, zap.NewNop())
+	svc := pmpermit.NewService(db, mockTG, 12345, perms, logging.Nop())
 	svc.SetMaxWarns(3)
 	svc.SetWarnCooldown(0)
 
@@ -282,7 +282,7 @@ func TestPMPermit_DeleteWarnMessagesOnApprove(t *testing.T) {
 	db := setupTestDB(t)
 	mockTG := &mockTelegram{}
 	perms := core.NewPermissions(12345, nil)
-	svc := pmpermit.NewService(db, mockTG, 12345, perms, zap.NewNop())
+	svc := pmpermit.NewService(db, mockTG, 12345, perms, logging.Nop())
 	svc.SetMaxWarns(4)
 	svc.SetWarnCooldown(0)
 
@@ -319,7 +319,7 @@ func TestPMPermit_AutoApproveOutgoing_CleansWarningsAndUnblocks(t *testing.T) {
 	db := setupTestDB(t)
 	mockTG := &mockTelegram{}
 	perms := core.NewPermissions(12345, nil)
-	svc := pmpermit.NewService(db, mockTG, 12345, perms, zap.NewNop())
+	svc := pmpermit.NewService(db, mockTG, 12345, perms, logging.Nop())
 	svc.SetMaxWarns(2)
 	svc.SetWarnCooldown(0)
 
@@ -365,7 +365,7 @@ func TestPMPermit_BlockUser_MTProto(t *testing.T) {
 	db := setupTestDB(t)
 	mockTG := &mockTelegram{}
 	perms := core.NewPermissions(12345, nil)
-	svc := pmpermit.NewService(db, mockTG, 12345, perms, zap.NewNop())
+	svc := pmpermit.NewService(db, mockTG, 12345, perms, logging.Nop())
 	svc.SetMaxWarns(1)
 
 	ctx := context.Background()
@@ -390,7 +390,7 @@ func TestPMPermit_BlockUser_MTProto(t *testing.T) {
 func TestPMPermit_DisapproveResetsWarnCount(t *testing.T) {
 	db := setupTestDB(t)
 	perms := core.NewPermissions(12345, nil)
-	svc := pmpermit.NewService(db, nil, 12345, perms, zap.NewNop())
+	svc := pmpermit.NewService(db, nil, 12345, perms, logging.Nop())
 
 	ctx := context.Background()
 	user := int64(9999)
@@ -422,7 +422,7 @@ func TestPMPermit_SilentDropOnBlocked(t *testing.T) {
 	db := setupTestDB(t)
 	mockTG := &mockTelegram{}
 	perms := core.NewPermissions(12345, nil)
-	svc := pmpermit.NewService(db, mockTG, 12345, perms, zap.NewNop())
+	svc := pmpermit.NewService(db, mockTG, 12345, perms, logging.Nop())
 	svc.SetWarnCooldown(0)
 
 	ctx := context.Background()
@@ -447,7 +447,7 @@ func TestPMPermit_ActorBypass(t *testing.T) {
 	db := setupTestDB(t)
 	mockTG := &mockTelegram{}
 	perms := core.NewPermissions(12345, nil)
-	svc := pmpermit.NewService(db, mockTG, 12345, perms, zap.NewNop())
+	svc := pmpermit.NewService(db, mockTG, 12345, perms, logging.Nop())
 	svc.SetWarnCooldown(0)
 
 	ctx := context.Background()
@@ -487,7 +487,7 @@ func TestPMPermit_WarnCooldown_Burst(t *testing.T) {
 	db := setupTestDB(t)
 	mockTG := &mockTelegram{}
 	perms := core.NewPermissions(12345, nil)
-	svc := pmpermit.NewService(db, mockTG, 12345, perms, zap.NewNop())
+	svc := pmpermit.NewService(db, mockTG, 12345, perms, logging.Nop())
 	svc.SetMaxWarns(4)
 	svc.SetWarnCooldown(500 * time.Millisecond) // 500ms cooldown
 
@@ -521,7 +521,7 @@ func TestPMPermit_UnblockAndStats(t *testing.T) {
 	db := setupTestDB(t)
 	mockTG := &mockTelegram{}
 	perms := core.NewPermissions(12345, nil)
-	svc := pmpermit.NewService(db, mockTG, 12345, perms, zap.NewNop())
+	svc := pmpermit.NewService(db, mockTG, 12345, perms, logging.Nop())
 	svc.SetWarnCooldown(0)
 
 	ctx := context.Background()
@@ -560,7 +560,7 @@ func TestPMPermit_EventBus(t *testing.T) {
 	db := setupTestDB(t)
 	mockTG := &mockTelegram{}
 	perms := core.NewPermissions(12345, nil)
-	svc := pmpermit.NewService(db, mockTG, 12345, perms, zap.NewNop())
+	svc := pmpermit.NewService(db, mockTG, 12345, perms, logging.Nop())
 	svc.SetWarnCooldown(0)
 
 	bus := core.NewEventBus()

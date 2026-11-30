@@ -8,12 +8,12 @@ import (
 
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/core"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/tasks"
-	"go.uber.org/zap"
 )
 
 func TestMessageHooksSameNumericIDAcrossPeerTypes(t *testing.T) {
-	d := NewDispatcher(core.NewRouter("."), nil, nil, zap.NewNop())
+	d := NewDispatcher(core.NewRouter("."), nil, nil, logging.Nop())
 	configureDispatcherTasks(t, d)
 
 	decisions := make(chan core.PeerKind, 3)

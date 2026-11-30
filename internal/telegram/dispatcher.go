@@ -10,9 +10,9 @@ import (
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/core"
 	"github.com/inipew/goultroid/internal/idempotency"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/services/inline"
 	"github.com/inipew/goultroid/internal/tasks"
-	"go.uber.org/zap"
 )
 
 // NativeInteractionDispatcher is the narrow userbot a2 ingress boundary. It
@@ -28,7 +28,7 @@ type Dispatcher struct {
 	perms                      *core.Permissions
 	services                   dispatcherCapabilities
 	compatService              DispatcherService
-	logger                     *zap.Logger
+	logger                     logging.Logger
 	cooldown                   *core.CooldownTracker
 	executor                   *core.CommandExecutor
 	selfID                     int64
@@ -75,7 +75,7 @@ type DispatcherDeps struct {
 	Router       *core.Router
 	Permissions  *core.Permissions
 	Service      DispatcherService
-	Logger       *zap.Logger
+	Logger       logging.Logger
 	EventBus     *core.EventBus
 	Localizer    core.Localizer
 	InlineEngine *inline.Engine
@@ -92,7 +92,7 @@ func NewDispatcherWithDeps(deps DispatcherDeps) (*Dispatcher, error) {
 		return nil, fmt.Errorf("dispatcher: Permissions is required")
 	}
 	if deps.Logger == nil {
-		deps.Logger = zap.NewNop()
+		deps.Logger = logging.Nop()
 	}
 	d := NewDispatcher(deps.Router, deps.Permissions, deps.Service, deps.Logger)
 	if deps.Tasks != nil {
@@ -118,10 +118,10 @@ func NewDispatcher(
 	router *core.Router,
 	perms *core.Permissions,
 	svc DispatcherService,
-	logger *zap.Logger,
+	logger logging.Logger,
 ) *Dispatcher {
 	if logger == nil {
-		logger = zap.NewNop()
+		logger = logging.Nop()
 	}
 	cooldown := core.NewCooldownTracker()
 	executor := core.NewCommandExecutor(logger, cooldown, 30*time.Second)

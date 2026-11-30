@@ -12,10 +12,10 @@ import (
 	rootinteraction "github.com/inipew/goultroid/internal/interaction"
 	nativeinteraction "github.com/inipew/goultroid/internal/interaction/native"
 	interactionsqlite "github.com/inipew/goultroid/internal/interaction/sqlite"
+	"github.com/inipew/goultroid/internal/logging"
 	presentationtelegram "github.com/inipew/goultroid/internal/presentation/telegram"
 	pmpermitsvc "github.com/inipew/goultroid/internal/services/pmpermit"
 	"github.com/inipew/goultroid/internal/tasks"
-	"go.uber.org/zap"
 )
 
 func TestD4PMPermitOwnerToggleSurvivesDurableRestart(t *testing.T) {
@@ -30,7 +30,7 @@ func TestD4PMPermitOwnerToggleSurvivesDurableRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	store := interactionsqlite.NewStore(db.DB)
-	svc := pmpermitsvc.NewService(NewSQLiteRepository(db), nil, ownerID, core.NewPermissions(ownerID, nil), zap.NewNop())
+	svc := pmpermitsvc.NewService(NewSQLiteRepository(db), nil, ownerID, core.NewPermissions(ownerID, nil), logging.Nop())
 	wasEnabled := svc.IsEnabled()
 	peer := &tg.InputPeerUser{UserID: ownerID, AccessHash: 99}
 	binding := rootinteraction.Binding{ActorID: ownerID, ChatID: ownerID, MessageID: 100}

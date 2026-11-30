@@ -9,6 +9,7 @@ import (
 
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/core"
+	"github.com/inipew/goultroid/internal/logging/zaplog"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest/observer"
 )
@@ -35,7 +36,7 @@ func TestA6MalformedCommandDoesNotLogPrivateMessageContent(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			coreLogger, observed := observer.New(zap.DebugLevel)
-			d := NewDispatcher(core.NewRouter("."), core.NewPermissions(100, nil), nil, zap.New(coreLogger))
+			d := NewDispatcher(core.NewRouter("."), core.NewPermissions(100, nil), nil, zaplog.Wrap(zap.New(coreLogger)))
 			msg := &tg.Message{ID: 44, PeerID: &tg.PeerUser{UserID: 123}, FromID: &tg.PeerUser{UserID: 123}, Message: tc.body}
 			if err := d.dispatch(context.Background(), tg.Entities{}, msg); err != nil {
 				t.Fatal(err)
@@ -94,7 +95,7 @@ func TestA6MessageHookErrorAndPanicAreRedactedWithoutChangingPolicy(t *testing.T
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			coreLogger, observed := observer.New(zap.DebugLevel)
-			d := NewDispatcher(core.NewRouter("."), nil, nil, zap.New(coreLogger))
+			d := NewDispatcher(core.NewRouter("."), nil, nil, zaplog.Wrap(zap.New(coreLogger)))
 			handled := d.safeExecuteMessageHook(context.Background(), tc.policy, tc.run)
 			if handled != tc.wantHandled {
 				t.Fatalf("failure policy changed: handled=%v want=%v", handled, tc.wantHandled)
@@ -120,7 +121,7 @@ func TestA6MessageHookErrorAndPanicAreRedactedWithoutChangingPolicy(t *testing.T
 func TestA6MessageHookStateGatePanicDoesNotLogPayload(t *testing.T) {
 	const secret = "private-message-do-not-log"
 	coreLogger, observed := observer.New(zap.WarnLevel)
-	d := NewDispatcher(core.NewRouter("."), nil, nil, zap.New(coreLogger))
+	d := NewDispatcher(core.NewRouter("."), nil, nil, zaplog.Wrap(zap.New(coreLogger)))
 	registered := prioritizedHandler{stateGate: func(int64) bool { panic(secret) }, id: 17}
 	if !d.messageHookStateInterested(registered, 500) {
 		t.Fatal("state gate panic must preserve existing fail-open policy")

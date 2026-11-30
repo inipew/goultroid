@@ -9,9 +9,9 @@ import (
 
 	"github.com/inipew/goultroid/internal/core"
 	"github.com/inipew/goultroid/internal/database"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/plugin"
 	userlogsvc "github.com/inipew/goultroid/internal/services/userlog"
-	"go.uber.org/zap"
 )
 
 // A7-C combines private and group-mention traffic with blocked observer I/O.
@@ -28,7 +28,7 @@ func TestA7CUserLogMixedChatBurstBoundedAndReloadSettles(t *testing.T) {
 	}
 	defer db.Close()
 	sender := &a6UserLogBlockingSender{started: make(chan struct{})}
-	svc := userlogsvc.NewService(userlogsvc.NewSQLiteRepository(db), sender, zap.NewNop())
+	svc := userlogsvc.NewService(userlogsvc.NewSQLiteRepository(db), sender, logging.Nop())
 	if err := svc.SetLogChat(ctx, 777); err != nil {
 		t.Fatal(err)
 	}

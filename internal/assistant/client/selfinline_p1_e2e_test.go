@@ -14,13 +14,13 @@ import (
 	"github.com/inipew/goultroid/internal/core"
 	rootinteraction "github.com/inipew/goultroid/internal/interaction"
 	"github.com/inipew/goultroid/internal/interaction/orchestration"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/plugin"
 	"github.com/inipew/goultroid/internal/presentation/selfinline"
 	presentationtelegram "github.com/inipew/goultroid/internal/presentation/telegram"
 	inlineservice "github.com/inipew/goultroid/internal/services/inline"
 	telegramservice "github.com/inipew/goultroid/internal/telegram"
 	"github.com/inipew/goultroid/plugins/calculator"
-	"go.uber.org/zap"
 )
 
 const (
@@ -170,7 +170,7 @@ func TestP1SelfInlineTrueEndToEndAndReloadAcceptance(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = manager.ShutdownWithContext(context.Background()) })
 
-	engine := inlineservice.NewEngine(registry, zap.NewNop())
+	engine := inlineservice.NewEngine(registry, logging.Nop())
 	engine.SetPermissions(core.NewPermissions(p1E2EOwnerID, nil))
 	engine.SetFeatureCatalog(manager.FeatureCatalog())
 	engine.SetInteractionRuntime(manager.InteractionRuntime())
@@ -243,7 +243,7 @@ func TestP1SelfInlineTrueEndToEndAndReloadAcceptance(t *testing.T) {
 
 	callbackData := p1CallbackDataFromAssistantAnswer(t, broker.setReq)
 
-	assistantInteraction := assistantinteraction.NewClientInteraction(assistantAPI, zap.NewNop())
+	assistantInteraction := assistantinteraction.NewClientInteraction(assistantAPI, logging.Nop())
 	presentationService := newInteractionPresentationServicer(assistantInteraction)
 	interactionEngine, err := orchestration.New(
 		manager.InteractionRuntime(),
@@ -253,7 +253,7 @@ func TestP1SelfInlineTrueEndToEndAndReloadAcceptance(t *testing.T) {
 	if err != nil {
 		t.Fatalf("orchestration.New() error=%v", err)
 	}
-	actionClient := NewAssistantClient(1, "hash", "token", zap.NewNop())
+	actionClient := NewAssistantClient(1, "hash", "token", logging.Nop())
 	actionClient.SetOwner(p1E2EOwnerID, nil)
 	actionClient.SetInteractionDrivers([]assistantinteraction.FeatureDriver{calculatorPlugin})
 	actionClient.SetInteractionFoundation(manager.FeatureCatalog(), manager.InteractionRuntime(), manager.ActionDispatcher())

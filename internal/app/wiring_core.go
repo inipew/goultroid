@@ -12,6 +12,8 @@ import (
 	"github.com/inipew/goultroid/internal/idempotency"
 	"github.com/inipew/goultroid/internal/jobs"
 	jobsqlite "github.com/inipew/goultroid/internal/jobs/sqlite"
+	"github.com/inipew/goultroid/internal/logging"
+	"github.com/inipew/goultroid/internal/logging/zaplog"
 	"github.com/inipew/goultroid/internal/platform/audit"
 	"github.com/inipew/goultroid/internal/platform/filesystem"
 	"github.com/inipew/goultroid/internal/platform/network"
@@ -30,6 +32,7 @@ import (
 )
 
 func buildCore(cfg *config.Config, logger *zap.Logger) (*coreDependencies, error) {
+	opLogger := zaplog.Wrap(logger)
 	dbPath := cfg.DatabasePath
 	if dbPath == "" {
 		dbPath = "data/goultroid.db"
@@ -46,7 +49,7 @@ func buildCore(cfg *config.Config, logger *zap.Logger) (*coreDependencies, error
 	dbSudos, err := sudoRepo.GetSudoUsers(sudoCtx)
 	cancel()
 	if err != nil {
-		logger.Warn("failed to load sudo users from db", zap.Error(err))
+		opLogger.Warn("failed to load sudo users from db", logging.Error(err))
 	} else {
 		for _, u := range dbSudos {
 			perms.AddSudo(u.UserID)
@@ -66,13 +69,15 @@ func buildCore(cfg *config.Config, logger *zap.Logger) (*coreDependencies, error
 	// by plugin.Manager. The engine owns execution/caching only; it is no longer
 	// a second application-level feature registry.
 	inlineRegistry := inline.NewRegistry()
-	inlineEngine := inline.NewEngine(inlineRegistry, logger)
+	inlineEngine := inline.NewEngine(inlineRegistry, zaplog.Wrap(logger))
 	inlineEngine.SetMetrics(metrics)
 	inlineEngine.SetLimiter(interLimiter)
 	inlineEngine.SetTimeout(4 * time.Second)
 	inlineEngine.SetPermissions(perms)
 
-	taskEngine := taskengine.NewEngine(cfg.TaskEngine)
+	taskCfg := cfg.TaskEngine
+	taskCfg.Logger = zaplog.Wrap(logger).Named("taskengine")
+	taskEngine := taskengine.NewEngine(taskCfg)
 	durabilityConcurrency := cfg.TaskEngineDurabilityConcurrency
 	if durabilityConcurrency == 0 {
 		durabilityConcurrency = 4
@@ -96,13 +101,13 @@ func buildCore(cfg *config.Config, logger *zap.Logger) (*coreDependencies, error
 		return nil, fmt.Errorf("initialize job schema: %w", err)
 	}
 	persistencePump := jobs.NewPersistencePump(2, 256)
-	persistencePump.SetPanicReporter(zapCorePanicReporter{logger: logger.Named("persistence-pump")})
+	persistencePump.SetPanicReporter(safeCorePanicReporter{logger: zaplog.Wrap(logger).Named("persistence-pump")})
 	// Durable commit transport (Phase C): the engine holds CommitPending
 	// result credits until the pump acknowledges each attempt commit.
 	taskEngine.SetCommitPump(persistencePump)
 	jobStore := jobsqlite.NewResourceStore(db.DB)
 	jobsManager := jobs.NewManagerWithPorts(taskEngine, jobsqlite.ResourcePorts(jobStore), persistencePump)
-	jobsManager.SetLogger(logger.Named("jobs"))
+	jobsManager.SetLogger(zaplog.Wrap(logger).Named("jobs"))
 	jobsManager.SetOutboxSink(func(ctx context.Context, event jobs.OutboxEvent) error {
 		return eventBus.PublishDurable(ctx, &core.JobLifecycleEvent{
 			MetaData: core.EventMeta{ID: event.ID}, At: event.CommittedAt,
@@ -117,12 +122,12 @@ func buildCore(cfg *config.Config, logger *zap.Logger) (*coreDependencies, error
 	}
 	fsManager, err := filesystem.NewManager(dataDir, "", "", resourceManager)
 	if err != nil {
-		logger.Warn("failed to create filesystem manager, using fallback", zap.Error(err))
+		opLogger.Warn("failed to create filesystem manager, using fallback", logging.Error(err))
 		fsManager, _ = filesystem.NewManager("data", "", "", resourceManager)
 	}
 	procManager := process.NewManager([]string{"ffmpeg", "ffprobe", "yt-dlp", "tesseract", "git", "sh", "bash"}, 10*1024*1024, resourceManager)
 	netService := network.NewService(nil, resourceManager)
-	auditService := audit.NewService(logger.Named("audit"), 1000)
+	auditService := audit.NewService(opLogger.Named("audit"), 1000)
 	procManager.SetAuditor(auditService)
 	secretManager := secret.NewManager(map[string]string{
 		"APP_ID":    fmt.Sprintf("%d", cfg.AppID),
@@ -132,7 +137,7 @@ func buildCore(cfg *config.Config, logger *zap.Logger) (*coreDependencies, error
 	secretManager.SetAuditor(auditService)
 	storageManager := platformStorage.NewManager(db.DB)
 	if err := storageManager.InitSchema(context.Background()); err != nil {
-		logger.Warn("failed to initialize plugin storage schema", zap.Error(err))
+		opLogger.Warn("failed to initialize plugin storage schema", logging.Error(err))
 	}
 	storageManager.SetAuditor(auditService)
 	capGate := plugin.NewCapabilityGate()

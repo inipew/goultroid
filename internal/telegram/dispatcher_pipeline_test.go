@@ -10,8 +10,8 @@ import (
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/core"
 	"github.com/inipew/goultroid/internal/idempotency"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/tasks"
-	"go.uber.org/zap"
 )
 
 type pipelineTrackingIdempotencyRepo struct {
@@ -56,7 +56,7 @@ func TestPipeline_InvocationAuthorizationBeforeDurableClaim(t *testing.T) {
 	}
 
 	repo := &pipelineTrackingIdempotencyRepo{}
-	d := NewDispatcher(router, core.NewPermissions(100, nil), nil, zap.NewNop())
+	d := NewDispatcher(router, core.NewPermissions(100, nil), nil, logging.Nop())
 	d.SetSelfID(100)
 	d.SetIdempotency(idempotency.NewManager(time.Minute, repo))
 
@@ -96,7 +96,7 @@ func TestPipeline_DecisionSuppressionPreventsDurableClaimAndCommand(t *testing.T
 	}
 
 	repo := &pipelineTrackingIdempotencyRepo{}
-	d := NewDispatcher(router, core.NewPermissions(100, nil), nil, zap.NewNop())
+	d := NewDispatcher(router, core.NewPermissions(100, nil), nil, logging.Nop())
 	d.SetSelfID(100)
 	configureDispatcherTasks(t, d)
 	d.SetIdempotency(idempotency.NewManager(time.Minute, repo))
@@ -151,7 +151,7 @@ func TestPipeline_SenderConsistency_MismatchedUserDropped(t *testing.T) {
 	}
 
 	repo := &pipelineTrackingIdempotencyRepo{}
-	d := NewDispatcher(router, core.NewPermissions(100, nil), nil, zap.NewNop())
+	d := NewDispatcher(router, core.NewPermissions(100, nil), nil, logging.Nop())
 	d.SetSelfID(100)
 	d.SetIdempotency(idempotency.NewManager(time.Minute, repo))
 
@@ -190,7 +190,7 @@ func TestPipeline_SenderConsistency_OmittedPrivateFromIDAllowed(t *testing.T) {
 		t.Fatalf("register command: %v", err)
 	}
 
-	d := NewDispatcher(router, core.NewPermissions(100, nil), nil, zap.NewNop())
+	d := NewDispatcher(router, core.NewPermissions(100, nil), nil, logging.Nop())
 	d.SetSelfID(100)
 	configureDispatcherTasks(t, d)
 
@@ -234,7 +234,7 @@ func TestPipeline_MissingStableIdentityFailsClosed(t *testing.T) {
 	}
 
 	repo := &pipelineTrackingIdempotencyRepo{}
-	d := NewDispatcher(router, core.NewPermissions(100, nil), nil, zap.NewNop())
+	d := NewDispatcher(router, core.NewPermissions(100, nil), nil, logging.Nop())
 	d.SetSelfID(100)
 	d.SetIdempotency(idempotency.NewManager(time.Minute, repo))
 
@@ -273,7 +273,7 @@ func TestPipeline_UnresolvablePeerReleasesClaims(t *testing.T) {
 	}
 
 	repo := &pipelineTrackingIdempotencyRepo{}
-	d := NewDispatcher(router, core.NewPermissions(100, nil), nil, zap.NewNop())
+	d := NewDispatcher(router, core.NewPermissions(100, nil), nil, logging.Nop())
 	d.SetSelfID(100)
 	d.SetIdempotency(idempotency.NewManager(time.Minute, repo))
 
@@ -323,7 +323,7 @@ func TestPipeline_DurableStorageErrorFailsClosedAndReleasesIngressClaim(t *testi
 	repo := &pipelineTrackingIdempotencyRepo{
 		failWith: errors.New("sqlite disk I/O error"),
 	}
-	d := NewDispatcher(router, core.NewPermissions(100, nil), nil, zap.NewNop())
+	d := NewDispatcher(router, core.NewPermissions(100, nil), nil, logging.Nop())
 	d.SetSelfID(100)
 	d.SetIdempotency(idempotency.NewManager(time.Minute, repo))
 
@@ -364,7 +364,7 @@ func TestPipeline_SecurityDecisionFailureFailsClosed(t *testing.T) {
 	}
 
 	repo := &pipelineTrackingIdempotencyRepo{}
-	d := NewDispatcher(router, core.NewPermissions(100, nil), nil, zap.NewNop())
+	d := NewDispatcher(router, core.NewPermissions(100, nil), nil, logging.Nop())
 	d.SetSelfID(100)
 	d.SetIdempotency(idempotency.NewManager(time.Minute, repo))
 

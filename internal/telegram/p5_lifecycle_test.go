@@ -6,11 +6,11 @@ import (
 	"time"
 
 	"github.com/inipew/goultroid/internal/core"
-	"go.uber.org/zap"
+	"github.com/inipew/goultroid/internal/logging"
 )
 
 func TestDispatcherDrainClosesIngressBeforeWaiting(t *testing.T) {
-	d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, zap.NewNop())
+	d := NewDispatcher(core.NewRouter("."), core.NewPermissions(1, nil), nil, logging.Nop())
 	d.inFlight.Add(1)
 	go func() { time.Sleep(20 * time.Millisecond); d.inFlight.Done() }()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)

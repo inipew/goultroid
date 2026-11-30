@@ -9,8 +9,8 @@ import (
 	"github.com/gotd/td/tg"
 	"github.com/inipew/goultroid/internal/core"
 	"github.com/inipew/goultroid/internal/database"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/services/userlog"
-	"go.uber.org/zap"
 )
 
 type mockTelegram struct {
@@ -47,7 +47,7 @@ func TestUserLogService_Basic(t *testing.T) {
 	db := setupTestDB(t)
 	repo := userlog.NewSQLiteRepository(db)
 	mockTG := &mockTelegram{}
-	svc := userlog.NewService(repo, mockTG, zap.NewNop())
+	svc := userlog.NewService(repo, mockTG, logging.Nop())
 
 	ctx := context.Background()
 
@@ -98,7 +98,7 @@ func TestUserLogService_StructuredDestination(t *testing.T) {
 	db := setupTestDB(t)
 	repo := userlog.NewSQLiteRepository(db)
 	mockTG := &mockTelegram{}
-	svc := userlog.NewService(repo, mockTG, zap.NewNop())
+	svc := userlog.NewService(repo, mockTG, logging.Nop())
 	ctx := context.Background()
 
 	dest := userlog.LogDestination{
@@ -146,7 +146,7 @@ func TestUserLogService_LegacyFallback(t *testing.T) {
 	db := setupTestDB(t)
 	repo := userlog.NewSQLiteRepository(db)
 	mockTG := &mockTelegram{}
-	svc := userlog.NewService(repo, mockTG, zap.NewNop())
+	svc := userlog.NewService(repo, mockTG, logging.Nop())
 	ctx := context.Background()
 
 	// Simulate legacy database row: log_chat_id = -1001888888888
@@ -170,7 +170,7 @@ func TestUserLogService_UnicodeRuneTruncation(t *testing.T) {
 	db := setupTestDB(t)
 	repo := userlog.NewSQLiteRepository(db)
 	mockTG := &mockTelegram{}
-	svc := userlog.NewService(repo, mockTG, zap.NewNop())
+	svc := userlog.NewService(repo, mockTG, logging.Nop())
 	ctx := context.Background()
 
 	_ = svc.SetDestination(ctx, userlog.LogDestination{Type: userlog.LogDestinationChat, ID: 777})
@@ -190,7 +190,7 @@ func TestUserLogService_DeliveryHealthAndStats(t *testing.T) {
 	db := setupTestDB(t)
 	repo := userlog.NewSQLiteRepository(db)
 	mockTG := &mockTelegram{}
-	svc := userlog.NewService(repo, mockTG, zap.NewNop())
+	svc := userlog.NewService(repo, mockTG, logging.Nop())
 	ctx := context.Background()
 
 	// 1. Initially unconfigured
@@ -247,7 +247,7 @@ func TestUserLogService_DeliveryHealthAndStats(t *testing.T) {
 func TestServiceIsLogDestinationRef(t *testing.T) {
 	db := setupTestDB(t)
 	repo := userlog.NewSQLiteRepository(db)
-	svc := userlog.NewService(repo, nil, zap.NewNop())
+	svc := userlog.NewService(repo, nil, logging.Nop())
 	if err := svc.SetDestination(context.Background(), userlog.LogDestination{Type: userlog.LogDestinationChannel, ID: 77, AccessHash: 99}); err != nil {
 		t.Fatal(err)
 	}

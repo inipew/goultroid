@@ -8,7 +8,7 @@ import (
 	"github.com/gotd/td/tg"
 	assistantinteraction "github.com/inipew/goultroid/internal/assistant/interaction"
 	"github.com/inipew/goultroid/internal/assistant/peer"
-	"go.uber.org/zap"
+	"github.com/inipew/goultroid/internal/logging"
 )
 
 type countingCallbackResolver struct {
@@ -54,9 +54,9 @@ func TestAssistantUnknownAndNoopCallbacksBypassPeerResolver(t *testing.T) {
 			api := &mockTelegramAPI{}
 			resolver := &countingCallbackResolver{}
 			RegisterUpdateHandlers(&dispatcher, UpdateHandlerDeps{
-				Logger:          zap.NewNop(),
+				Logger:          logging.Nop(),
 				Resolver:        resolver,
-				Interaction:     assistantinteraction.NewClientInteraction(api, zap.NewNop()),
+				Interaction:     assistantinteraction.NewClientInteraction(api, logging.Nop()),
 				CallbackDeduper: newCallbackQueryDeduper(),
 			})
 
@@ -83,9 +83,9 @@ func TestAssistantDuplicateA2CallbackBypassesPeerResolver(t *testing.T) {
 	resolver := &countingCallbackResolver{}
 	ingress := &recordingCallbackIngress{}
 	RegisterUpdateHandlers(&dispatcher, UpdateHandlerDeps{
-		Logger:             zap.NewNop(),
+		Logger:             logging.Nop(),
 		Resolver:           resolver,
-		Interaction:        assistantinteraction.NewClientInteraction(api, zap.NewNop()),
+		Interaction:        assistantinteraction.NewClientInteraction(api, logging.Nop()),
 		CallbackDeduper:    newCallbackQueryDeduper(),
 		InteractionIngress: ingress,
 	})
@@ -126,9 +126,9 @@ func TestAssistantFreshA2CallbackResolvesPeerBeforeInteractionIngress(t *testing
 	resolver := &countingCallbackResolver{peer: resolvedPeer}
 	ingress := &recordingCallbackIngress{}
 	RegisterUpdateHandlers(&dispatcher, UpdateHandlerDeps{
-		Logger:             zap.NewNop(),
+		Logger:             logging.Nop(),
 		Resolver:           resolver,
-		Interaction:        assistantinteraction.NewClientInteraction(api, zap.NewNop()),
+		Interaction:        assistantinteraction.NewClientInteraction(api, logging.Nop()),
 		CallbackDeduper:    newCallbackQueryDeduper(),
 		InteractionIngress: ingress,
 	})

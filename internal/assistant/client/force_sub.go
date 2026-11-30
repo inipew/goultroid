@@ -11,8 +11,8 @@ import (
 	"github.com/gotd/td/tgerr"
 	"github.com/inipew/goultroid/internal/assistant/peer"
 	"github.com/inipew/goultroid/internal/core"
+	"github.com/inipew/goultroid/internal/logging"
 	"github.com/inipew/goultroid/internal/services/pmrelay"
-	"go.uber.org/zap"
 )
 
 const (
@@ -54,7 +54,7 @@ type telegramForceSubGate struct {
 	policy   pmrelay.ForceSubPolicy
 	api      forceSubAPI
 	resolver peer.Resolver
-	logger   *zap.Logger
+	logger   logging.Logger
 	now      func() time.Time
 
 	mu                sync.Mutex
@@ -75,13 +75,13 @@ func newTelegramForceSubGate(
 	policy pmrelay.ForceSubPolicy,
 	api forceSubAPI,
 	resolver peer.Resolver,
-	logger *zap.Logger,
+	logger logging.Logger,
 ) *telegramForceSubGate {
 	if policy == nil || api == nil || resolver == nil {
 		return nil
 	}
 	if logger == nil {
-		logger = zap.NewNop()
+		logger = logging.Nop()
 	}
 	return &telegramForceSubGate{
 		policy:            policy,
@@ -352,10 +352,13 @@ func (g *telegramForceSubGate) Check(ctx context.Context, userID int64) (forceSu
 	if verifyErr != nil {
 		if config.FailureMode == pmrelay.ForceSubFailOpen {
 			g.logger.Warn("assistant: force-sub verification failed open",
-				zap.Int64("user_id", userID),
-				zap.String("channel", config.ChannelUsername),
-				zap.Int64("revision", config.Revision),
-				zap.Error(verifyErr),
+				logging.Component("assistant"),
+				logging.Operation("force_sub"),
+				logging.Event("force_sub_verification_failed_open"),
+				logging.Int64("user_id", userID),
+				logging.String("channel", config.ChannelUsername),
+				logging.Int64("revision", config.Revision),
+				logging.Error(verifyErr),
 			)
 			return forceSubDecision{Allowed: true, Config: config}, nil
 		}
