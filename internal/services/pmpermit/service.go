@@ -446,6 +446,84 @@ func (s *Service) resolvePeer(userID int64) tg.InputPeerClass {
 	return &tg.InputPeerUser{UserID: userID}
 }
 
+// GetRecord returns the authoritative durable PMPermit record for userID.
+func (s *Service) GetRecord(ctx context.Context, userID int64) (*PMPermitRecord, error) {
+	if s.repo == nil {
+		return nil, fmt.Errorf("pm permit database is unavailable")
+	}
+	return s.repo.GetPMRecord(ctx, userID)
+}
+
+// ManualWarnResult describes the outcome of an owner-triggered manual warning.
+type ManualWarnResult struct {
+	WarnCount int
+	MaxWarns  int
+	Blocked   bool
+}
+
+// ManualWarn issues one additional warning using the same durable warning counter
+// and template as automatic PM ingress, bypassing only automatic burst cooldown.
+func (s *Service) ManualWarn(ctx context.Context, peer tg.InputPeerClass, userID int64) (*ManualWarnResult, error) {
+	if userID == 0 {
+		return nil, fmt.Errorf("invalid user id")
+	}
+	if s.repo == nil {
+		return nil, fmt.Errorf("pm permit database is unavailable")
+	}
+	if !usablePeer(peer) {
+		return nil, fmt.Errorf("pm permit: unresolved or incomplete peer for user %d", userID)
+	}
+	svc := s.getService()
+	if svc == nil {
+		return nil, fmt.Errorf("pm permit: telegram service is unavailable")
+	}
+
+	unlock := s.lockUserStatus(userID)
+	defer unlock()
+
+	warnCount, err := s.repo.IncrementPMWarn(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("increment pm warn: %w", err)
+	}
+	s.mu.RLock()
+	maxWarns := s.maxWarns
+	s.mu.RUnlock()
+
+	if warnCount >= maxWarns {
+		if err := s.blockWithPeerAndWarnLocked(ctx, peer, userID, "exceeded pm warning threshold", warnCount); err != nil {
+			return nil, err
+		}
+		msg, sendErr := s.sendTemplate(ctx, svc, peer, pmLimitResponse, pmLimitTemplate, savedresponse.TemplateVars{})
+		if sendErr != nil {
+			s.logger.Warn("failed to send pm limit reached message", logging.Int64("user_id", userID), logging.Error(sendErr))
+		} else if msg != nil {
+			if addErr := s.addWarnID(ctx, userID, msg.ID); addErr != nil {
+				s.logger.Warn("PM limit warning ID not persisted", logging.Int64("user_id", userID), logging.Error(addErr))
+			}
+		}
+		return &ManualWarnResult{WarnCount: warnCount, MaxWarns: maxWarns, Blocked: true}, nil
+	}
+
+	remaining := maxWarns - warnCount
+	msg, err := s.sendTemplate(ctx, svc, peer, pmWarningResponse, pmWarningTemplate, savedresponse.TemplateVars{
+		Extra: map[string]string{
+			"count": strconv.Itoa(warnCount), "limit": strconv.Itoa(maxWarns), "remaining": strconv.Itoa(remaining),
+		},
+	})
+	if err != nil {
+		s.logger.Warn("failed to send manual pm warning message", logging.Int64("user_id", userID), logging.Error(err))
+		s.publishEvent("warn", userID, "", warnCount, fmt.Sprintf("warning %d/%d", warnCount, maxWarns), false, err.Error())
+		return nil, fmt.Errorf("send pm warning: %w", err)
+	}
+	if msg != nil {
+		if addErr := s.addWarnID(ctx, userID, msg.ID); addErr != nil {
+			s.logger.Warn("PM warning ID not persisted", logging.Int64("user_id", userID), logging.Error(addErr))
+		}
+	}
+	s.publishEvent("warn", userID, "", warnCount, fmt.Sprintf("warning %d/%d", warnCount, maxWarns), true, "")
+	return &ManualWarnResult{WarnCount: warnCount, MaxWarns: maxWarns, Blocked: false}, nil
+}
+
 func (s *Service) AutoApproveOutgoing(ctx context.Context, peer tg.InputPeerClass, userID int64) error {
 	if userID == 0 || userID == s.ownerID || s.IsSudoID(userID) {
 		return nil

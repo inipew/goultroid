@@ -14,6 +14,7 @@ import (
 	groupeventsadmin "github.com/inipew/goultroid/internal/assistant/groupeventsadmin"
 	"github.com/inipew/goultroid/internal/assistant/grouprules"
 	assistantinteraction "github.com/inipew/goultroid/internal/assistant/interaction"
+	"github.com/inipew/goultroid/internal/assistant/pmpermitlog"
 	pmrelayadmin "github.com/inipew/goultroid/internal/assistant/pmrelayadmin"
 	savedresponseadmin "github.com/inipew/goultroid/internal/assistant/savedresponseadmin"
 	savedresponsecallback "github.com/inipew/goultroid/internal/assistant/savedresponsecallback"
@@ -285,6 +286,17 @@ func New(cfg *config.Config) (_ *App, retErr error) {
 	savedResponseCallbacks := savedresponsecallback.New(savedResponseBindings, savedResponseDelivery)
 	if err := pluginManager.RegisterWithContext(context.Background(), savedResponseCallbacks); err != nil {
 		return nil, fmt.Errorf("register saved-response callback feature: %w", err)
+	}
+	var pmPeerResolver core.PeerResolver
+	if tgRuntime != nil && tgRuntime.dispatcher != nil {
+		pmPeerResolver = tgRuntime.dispatcher.Resolver()
+	}
+	pmPermitLogFeature := pmpermitlog.New(domServices.pmpermitService, domServices.userlogService, coreDeps.perms.OwnerID, pmPeerResolver)
+	if err := pluginManager.RegisterWithContext(context.Background(), pmPermitLogFeature); err != nil {
+		return nil, fmt.Errorf("register PMPermit group log feature: %w", err)
+	}
+	if domServices.userlogService != nil {
+		domServices.userlogService.SetPMPermitInteractiveDeliverer(pmPermitLogFeature.DeliverActivity)
 	}
 	if coreDeps.inlineEngine != nil {
 		coreDeps.inlineEngine.SetDynamicSource(savedresponse.NewInlineSource(savedResponseBindings, savedResponseService))

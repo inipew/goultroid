@@ -754,4 +754,58 @@ func TestPMPermit_HandleIncomingPM_WarnSendFailureReportsFailedOutcome(t *testin
 	case <-time.After(2 * time.Second):
 		t.Fatal("timed out waiting for failed warn event")
 	}
+
+	rec, recErr := repo.GetPMRecord(ctx, 5553)
+	if recErr != nil || rec == nil || rec.WarnCount != 1 {
+		t.Fatalf("expected repo WarnCount=1 after warn send failure, got %+v (err=%v)", rec, recErr)
+	}
+}
+
+func TestPMPermit_ManualWarn_IncrementsBypassesCooldownAndBlocksAtThreshold(t *testing.T) {
+	repo := setupTestDB(t)
+	tgMock := &mockTelegram{}
+	svc := pmpermit.NewService(repo, tgMock, 100, nil, logging.Nop())
+	svc.SetEnabled(true)
+	svc.SetMaxWarns(3)
+	svc.SetWarnCooldown(time.Hour)
+
+	ctx := context.Background()
+	peer := &tg.InputPeerUser{UserID: 5560, AccessHash: 99}
+
+	res1, err := svc.ManualWarn(ctx, peer, 5560)
+	if err != nil || res1.WarnCount != 1 || res1.MaxWarns != 3 || res1.Blocked {
+		t.Fatalf("first ManualWarn: res=%+v err=%v", res1, err)
+	}
+	res2, err := svc.ManualWarn(ctx, peer, 5560)
+	if err != nil || res2.WarnCount != 2 || res2.Blocked {
+		t.Fatalf("second ManualWarn (must bypass cooldown): res=%+v err=%v", res2, err)
+	}
+	res3, err := svc.ManualWarn(ctx, peer, 5560)
+	if err != nil || res3.WarnCount != 3 || !res3.Blocked {
+		t.Fatalf("third ManualWarn (must block at threshold): res=%+v err=%v", res3, err)
+	}
+	rec, err := repo.GetPMRecord(ctx, 5560)
+	if err != nil || rec == nil || rec.Status != pmpermit.StatusBlocked || rec.WarnCount != 3 {
+		t.Fatalf("expected blocked record with 3 warns, got %+v (err=%v)", rec, err)
+	}
+}
+
+func TestPMPermit_ManualWarn_FailClosedOnUnresolvedPeerAndSendFailure(t *testing.T) {
+	repo := setupTestDB(t)
+	tgMock := &failingSendTelegram{sendErr: errors.New("PEER_FLOOD")}
+	svc := pmpermit.NewService(repo, tgMock, 100, nil, logging.Nop())
+	svc.SetMaxWarns(3)
+
+	ctx := context.Background()
+	if _, err := svc.ManualWarn(ctx, &tg.InputPeerUser{UserID: 5561}, 5561); err == nil {
+		t.Fatal("expected ManualWarn to fail closed on peer without AccessHash")
+	}
+	if rec, _ := repo.GetPMRecord(ctx, 5561); rec != nil && rec.WarnCount != 0 {
+		t.Fatalf("expected 0 warns when peer unresolved, got %d", rec.WarnCount)
+	}
+
+	peer := &tg.InputPeerUser{UserID: 5561, AccessHash: 77}
+	if _, err := svc.ManualWarn(ctx, peer, 5561); err == nil {
+		t.Fatal("expected ManualWarn error on SendMessage failure")
+	}
 }

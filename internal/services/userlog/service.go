@@ -86,9 +86,10 @@ type Service struct {
 	svcFunc func() Sender
 	logger  logging.Logger
 
-	mu         sync.RWMutex
-	cachedDest *LogDestination
-	pmTracker  *pmLogTracker
+	mu            sync.RWMutex
+	cachedDest    *LogDestination
+	pmTracker     *pmLogTracker
+	pmInteractive func(context.Context, LogDestination, *core.PMPermitEvent) (bool, error)
 
 	deliveredCount      atomic.Int64
 	failedCount         atomic.Int64

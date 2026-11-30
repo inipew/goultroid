@@ -204,6 +204,27 @@ func formatPMPermitEventLabel(evt *core.PMPermitEvent) string {
 	}
 }
 
+// SetPMPermitInteractiveDeliverer registers an optional interactive (a2) delivery
+// handler for PMPermit activity entries. Returning (false, nil) falls back to plain delivery.
+func (s *Service) SetPMPermitInteractiveDeliverer(fn func(context.Context, LogDestination, *core.PMPermitEvent) (bool, error)) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	s.pmInteractive = fn
+	s.mu.Unlock()
+}
+
+func (s *Service) getPMInteractiveDeliverer() func(context.Context, LogDestination, *core.PMPermitEvent) (bool, error) {
+	if s == nil {
+		return nil
+	}
+	s.mu.RLock()
+	fn := s.pmInteractive
+	s.mu.RUnlock()
+	return fn
+}
+
 // LogPMPermitActivity renders and delivers (or edits) a PMPermit activity log entry.
 func (s *Service) LogPMPermitActivity(ctx context.Context, evt *core.PMPermitEvent) error {
 	if evt == nil {
@@ -229,6 +250,23 @@ func (s *Service) LogPMPermitActivity(ctx context.Context, evt *core.PMPermitEve
 	}
 	if dest == nil || dest.ID == 0 {
 		return nil
+	}
+
+	if interactive := s.getPMInteractiveDeliverer(); interactive != nil {
+		handled, intErr := interactive(ctx, *dest, evt)
+		if handled {
+			if intErr != nil {
+				s.logEvent(ctx, false, "delivery", "delivery_failed", "interactive pmpermit activity userlog delivery failed",
+					logging.String("destination_type", string(dest.Type)),
+					logging.Int64("destination_id", dest.ID),
+					logging.Error(intErr),
+				)
+				s.recordFailure(intErr)
+				return intErr
+			}
+			s.recordSuccess()
+			return nil
+		}
 	}
 
 	svc := s.getService()
