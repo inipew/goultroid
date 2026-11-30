@@ -17,7 +17,7 @@ const defaultPMLogTrackerCap = 512
 
 // MessageEditor is an optional extension of Sender for editing existing log messages.
 type MessageEditor interface {
-	EditMessage(context.Context, tg.InputPeerClass, int, string) (*tg.Message, error)
+	EditMessage(context.Context, tg.InputPeerClass, int, string) error
 }
 
 type pmLogEntry struct {
@@ -243,11 +243,8 @@ func (s *Service) LogPMPermitActivity(ctx context.Context, evt *core.PMPermitEve
 
 	if msgID, ok := s.pmTracker.get(evt.UserID, dest.ID); ok {
 		if editor, canEdit := svc.(MessageEditor); canEdit {
-			edited, editErr := editor.EditMessage(ctx, peer, msgID, text)
+			editErr := editor.EditMessage(ctx, peer, msgID, text)
 			if editErr == nil {
-				if edited != nil && edited.ID > 0 {
-					s.pmTracker.set(evt.UserID, dest.ID, edited.ID)
-				}
 				s.recordSuccess()
 				return nil
 			}

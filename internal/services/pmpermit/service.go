@@ -190,10 +190,7 @@ func categorizePMPermitOutcome(action, reason string, success bool) (safeReason,
 		if reason == "exceeded pm warning threshold" {
 			r = "warning_threshold"
 		}
-		if success {
-			return r, "blocked"
-		}
-		return r, "pending"
+		return r, "blocked"
 	case "unblock":
 		if success {
 			return "unblocked", "pending"
@@ -598,6 +595,10 @@ func (s *Service) BlockWithPeer(ctx context.Context, peer tg.InputPeerClass, use
 }
 
 func (s *Service) blockWithPeerLocked(ctx context.Context, peer tg.InputPeerClass, userID int64, reason string) error {
+	return s.blockWithPeerAndWarnLocked(ctx, peer, userID, reason, 0)
+}
+
+func (s *Service) blockWithPeerAndWarnLocked(ctx context.Context, peer tg.InputPeerClass, userID int64, reason string, warnCount int) error {
 	if reason == "" {
 		reason = "blocked by user"
 	}
@@ -613,11 +614,11 @@ func (s *Service) blockWithPeerLocked(ctx context.Context, peer tg.InputPeerClas
 			peer = s.resolvePeer(userID)
 		}
 		if err := svc.BlockUser(ctx, peer); err != nil {
-			s.publishEvent("block", userID, "", 0, reason, false, err.Error())
+			s.publishEvent("block", userID, "", warnCount, reason, false, err.Error())
 			return fmt.Errorf("block user via Telegram: %w", err)
 		}
 	}
-	s.publishEvent("block", userID, "", 0, reason, true, "")
+	s.publishEvent("block", userID, "", warnCount, reason, true, "")
 	return nil
 }
 
@@ -695,7 +696,7 @@ func (s *Service) HandleIncomingPM(ctx context.Context, peer tg.InputPeerClass, 
 	}
 
 	if warnCount >= maxWarns {
-		if err := s.blockWithPeerLocked(ctx, peer, senderID, "exceeded pm warning threshold"); err != nil {
+		if err := s.blockWithPeerAndWarnLocked(ctx, peer, senderID, "exceeded pm warning threshold", warnCount); err != nil {
 			s.logger.Warn("failed to apply PM block", logging.Int64("sender_id", senderID), logging.Error(err))
 			return true, nil
 		}

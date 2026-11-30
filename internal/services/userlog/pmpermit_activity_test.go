@@ -13,6 +13,8 @@ import (
 	"github.com/inipew/goultroid/internal/logging"
 )
 
+var _ MessageEditor = (core.TelegramServicer)(nil)
+
 type mockEditableSender struct {
 	mu       sync.Mutex
 	nextID   int
@@ -36,16 +38,16 @@ func (m *mockEditableSender) SendMessage(_ context.Context, peer tg.InputPeerCla
 	return &tg.Message{ID: m.nextID}, nil
 }
 
-func (m *mockEditableSender) EditMessage(_ context.Context, peer tg.InputPeerClass, msgID int, text string) (*tg.Message, error) {
+func (m *mockEditableSender) EditMessage(_ context.Context, peer tg.InputPeerClass, msgID int, text string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.lastPeer = peer
 	if m.editErr != nil {
-		return nil, m.editErr
+		return m.editErr
 	}
 	m.editIDs = append(m.editIDs, msgID)
 	m.edited = append(m.edited, text)
-	return &tg.Message{ID: msgID}, nil
+	return nil
 }
 
 func TestFormatPMPermitActivity_StatesAndEscaping(t *testing.T) {

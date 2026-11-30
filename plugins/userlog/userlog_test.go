@@ -412,6 +412,26 @@ func TestUserLogPlugin_PMPermitEvent(t *testing.T) {
 	if !strings.Contains(sent, "PMPermit") || !strings.Contains(sent, "BLOCKED") || !strings.Contains(sent, "888") {
 		t.Errorf("expected PMPermit BLOCKED activity for user 888 logged to userlog, got %s", sent)
 	}
+
+	// Second event for the same user should edit the existing log message via EditMessage(ctx, peer, id, text) error.
+	eventBus.Publish(&core.PMPermitEvent{
+		At:      time.Now(),
+		Action:  "unblock",
+		State:   "pending",
+		UserID:  888,
+		Reason:  "unblocked",
+		Success: true,
+	})
+	for i := 0; i < 20; i++ {
+		if strings.Contains(mockTG.getEdited(), "PENDING") && strings.Contains(mockTG.getEdited(), "888") {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	edited := mockTG.getEdited()
+	if !strings.Contains(edited, "PENDING") || !strings.Contains(edited, "888") {
+		t.Errorf("expected second PMPermit event for 888 to edit existing log message to PENDING, got %q", edited)
+	}
 }
 
 func TestUserLogPlugin_OwnedSubscriptionsClose(t *testing.T) {
